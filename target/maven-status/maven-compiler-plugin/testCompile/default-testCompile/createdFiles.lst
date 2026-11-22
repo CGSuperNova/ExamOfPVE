@@ -3,5 +3,7 @@ com\examofpve\config\ChallengeConfigTest.class
 com\examofpve\config\TimeWindowTest.class
 com\examofpve\manager\ExamManagerTest.class
 com\examofpve\config\MobSpawnConfigTest.class
+com\examofpve\config\DefaultConfigFilesTest.class
 com\examofpve\listener\ChallengeListenerTest.class
+com\examofpve\config\ConfigLayoutMigratorTest.class
 com\examofpve\config\MobPoolTest.class

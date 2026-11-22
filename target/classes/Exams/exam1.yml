@@ -1,0 +1,137 @@
+# ================================================================
+#  考核 exam1（文件名即考核 ID）
+#  原版生物示例
+# ================================================================
+
+# 显示名称（用于提示信息，支持 & 颜色代码）
+display-name: "&a新手考核"
+
+# 该考核使用的地图（世界）列表。
+# 请预先在 Multiverse-Core 中导入多份相同地图（mv import ...），
+# 以便同一时间可有多名玩家同时进行考核。插件会从中挑选一个空闲世界。
+worlds:
+  - "exam1_world"
+  - "exam1_world_2"
+
+# 玩家进入考核后的出生点（相对考核世界，yaw/pitch 可省略）。
+# 若不配置，则使用世界的默认出生点。
+spawn:
+  x: 0.5
+  y: 100.0
+  z: 0.5
+  yaw: 0.0
+  pitch: 0.0
+
+# 时间限制（秒）
+time-limit: 120
+
+# 可选：将玩家进入考核后强制设置的游戏模式（SURVIVAL/CREATIVE/ADVENTURE...）
+# game-mode: SURVIVAL
+
+# 开放时间窗口（现实时间，24 小时制，服务器时区）。可省略表示全天开放。
+# 支持非连续的多个时段，也支持跨午夜（如 23:00 ~ 01:00）：
+# open-window:
+#   - start: "08:00"
+#     end: "09:00"
+#   - start: "12:00"
+#     end: "13:00"
+# 旧版单时段写法同样兼容：
+# open-window:
+#   start: "13:00"
+#   end: "14:00"
+
+# 参加费用（金币，需 Vault + 经济插件；0 = 免费）。
+# 进入时扣除；仅考核场地加载失败时退还。
+entry-fee: 100.0
+
+# 可选：允许玩家携带的挑战列表（不配置 = 允许全部挑战）。
+# allowed-challenges:
+#   - half-health
+#   - double-mobs
+
+# 同时完成 N 个挑战的额外奖励（取 完成数 <= N 的最大档位）。
+# 每个档位可独立自定义：money 金币 / exp 经验 / points 点券（走 settings.voucher-command）/ commands 命令。
+# 例如：完成 3 个给 1000 金币，完成 5 个给 3 点券，完成 6 个给 VIP 权限：
+challenge-rewards:
+  3:
+    money: 1000.0
+    exp: 0
+    points: 0
+    commands: []
+  # 5:
+  #   points: 3
+  # 6:
+  #   commands:
+  #     - "lp user %player% parent add vip 3d"
+
+# 初次通过该考核时的额外奖励
+first-win-rewards:
+  money: 200.0
+  exp: 100
+  commands:
+    - "give %player% netherite_ingot 1"
+
+# 世界交互规则
+world-settings:
+  # 是否允许破坏方块（true 时允许，考核结束后恢复原样）
+  allow-break: false
+  # 是否允许放置方块（true 时允许，考核结束后恢复原样）
+  allow-place: false
+
+# 生物列表：考核开始后按 delay（秒，相对考核开始）依次生成，全部击杀即通过。
+# 每个点位可以直接指定 type / mythicmob、使用 pool 引用怪物池，
+# 或使用 region 在指定矩形区域内随机生成。
+mobs:
+  - type: ZOMBIE          # 原版生物类型（EntityType 名称）
+    amount: 3             # 数量
+    delay: 0              # 生成时间：考核开始后第 0 秒
+    x: 100.5
+    y: 100.0
+    z: 100.5
+    # name: "&c小僵尸"    # 可选：自定义显示名称
+  # 使用命名怪物池：每只都从 undead 池中按权重随机抽取
+  - pool: "undead"
+    amount: 2
+    delay: 10
+    x: 110.5
+    y: 100.0
+    z: 100.5
+  # 也可以内联怪物池（只对当前点位生效）：
+  # - pool:
+  #     - type: SPIDER
+  #     - type: CAVE_SPIDER
+  #   amount: 2
+  #   delay: 10
+  #   x: 120.5
+  #   y: 100.0
+  #   z: 100.5
+  #
+  # 区域随机生成：在矩形区域内为每只生物随机挑选安全位置。
+  # - 不会生成在方块内部（脚部 / 头部必须是空气等可通行位置，脚下需为固体方块）
+  # - 同一区域点位内，相邻生成点保持至少 2 格距离；多次找不到位置后才会放宽间距
+  # - region 字符串格式：x1,z1,x2,z2 或 x1,z1,x2,z2,min-y,max-y
+  # - min-y / max-y 表示生物脚部所在 Y 的范围（含边界，可省略）
+  # - 省略 Y 范围时，从该 X/Z 的最高方块向下找到第一块固体地面后在其上方生成
+  # - 与 region 同时写 x/y/z 时，x/y/z 会被忽略
+  # - type: ZOMBIE
+  #   amount: 10
+  #   delay: 0
+  #   region: "0,0,100,100"
+  # 或映射写法：
+  # - type: ZOMBIE
+  #   amount: 10
+  #   delay: 0
+  #   region:
+  #     min-x: 0
+  #     min-z: 0
+  #     max-x: 100
+  #     max-z: 100
+  #     min-y: 60
+  #     max-y: 100
+
+# 奖励（考核成功时发放，金币与经验会乘以最终挑战倍率）
+rewards:
+  money: 100.0            # 金币（需 Vault + 经济插件）
+  exp: 50                 # 经验值（经验点）
+  commands:               # 自定义命令（以控制台身份执行，占位符见 README）
+    - "give %player% diamond 1"

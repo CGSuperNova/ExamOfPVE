@@ -5,6 +5,7 @@
 ## 功能特性
 
 - **多考核**：可在配置中定义多个考核（`exam1`、`exam2` …），玩家通过命令选择。
+- **配置拆分**：全局设置留在 `config.yml`，每个考核独立为 `Exams/<id>.yml`，每个怪物池独立为 `mob_pools/<id>.yml`；旧版集中式 `exams` / `mob-pools` 会自动迁移并备份。
 - **独立地图（多副本并发）**：每个考核配置一个世界（地图）列表，插件通过 **Multiverse-Core** 自动加载 / 卸载地图，并从中挑选空闲副本，支持多玩家同时考核。
 - **生物生成**：支持原版生物（`EntityType`）与 **MythicMobs** 生物，可配置每只生物的生成坐标、数量与生成时间（秒）。
 - **区域随机生成**：除固定点位外，也可为点位配置一个矩形区域，在区域内随机挑选安全位置生成；不会生成在方块内部，同一区域点位的相邻生成点保持至少 2 格距离（区域内位置不足时自动放宽）。
@@ -65,7 +66,7 @@
 mvn clean package
 ```
 
-产物：`target/ExamOfPVE-1.5.0.jar`，放入服务器 `plugins/` 目录后重启或 `/reload`。
+产物：`target/ExamOfPVE-1.5.1.jar`，放入服务器 `plugins/` 目录后重启或 `/reload`。
 
 > 单元测试：`mvn test`（怪物池权重、区域解析、挑战 reload、时间窗、倍率格式等纯逻辑测试，不依赖服务器运行）。
 
@@ -103,79 +104,92 @@ mvn clean package
 
 别名：`/examofpve`、`/pveexam`。终止命令也支持 `/exam cancel|stop|quit`。
 
-## 配置说明
+## 配置文件结构
 
-主配置 `plugins/ExamOfPVE/config.yml`：
+从 1.5.1 开始，考核与怪物池从 `config.yml` 拆分到独立文件夹：
+
+```text
+plugins/ExamOfPVE/
+├── config.yml              # 全局设置、挑战、公告等
+├── messages.yml            # 所有提示文案
+├── data.yml                # 玩家数据（自动生成）
+├── Exams/
+│   ├── exam1.yml           # 文件名即考核 ID
+│   └── exam2.yml
+└── mob_pools/
+    └── undead.yml          # 文件名即怪物池 ID
+```
+
+`config.yml` 只保留全局内容；每个 `Exams/<id>.yml` 是一个考核，文件根节点直接写该考核的配置，不再需要 `exams:` 或 `exam1:` 外层。
+
+### Exams/exam1.yml 示例
 
 ```yaml
-exams:
-  exam1:
-    display-name: "&a新手考核"        # 显示名，支持 & 颜色
-    worlds: [ "exam1_world", "exam1_world_2" ]  # 地图副本列表
-    spawn:                            # 可选：进入后的出生点（相对考核世界）
-      x: 0.5
-      y: 100.0
-      z: 0.5
-      yaw: 0.0
-      pitch: 0.0
-    time-limit: 120                   # 限时（秒）
-    # game-mode: SURVIVAL             # 可选：强制游戏模式
-    # open-window:                    # 可选：现实时间开放窗口，支持非连续多时段与跨午夜
-    #   - start: "08:00"
-    #     end: "09:00"
-    #   - start: "12:00"
-    #     end: "13:00"
-    world-settings:
-      allow-break: false              # 是否允许破坏
-      allow-place: false              # 是否允许放置
-    mobs:
-      - type: ZOMBIE                  # 原版：EntityType 名称
-        amount: 3                     # 数量
-        delay: 0                      # 生成时间（考核开始后第几秒）
-        x: 100.5
-        y: 100.0
-        z: 100.5
-        # name: "&c小僵尸"            # 可选：自定义名称
-      - mythicmob: "SkeletonKing"     # MythicMobs 生物名
-        amount: 1
-        delay: 10
-        x: 110.5
-        y: 100.0
-        z: 100.5
-      # 区域随机生成（在 x/z 矩形内随机挑选安全位置）
-      # - type: ZOMBIE
-      #   amount: 10
-      #   delay: 0
-      #   region: "0,0,100,100"
-    rewards:
-      money: 100.0                    # 金币（Vault）
-      exp: 50                         # 经验值（经验点）
-      commands:                       # 自定义命令（控制台执行）
-        - "give %player% diamond 1"
-        - "broadcast &e%player% 通过了 %exam% 考核！"
+# 文件名 exam1 即考核 ID，无需再写 id 字段
+display-name: "&a新手考核"
+worlds: [ "exam1_world", "exam1_world_2" ]  # 地图副本列表
+spawn:                                      # 可选：进入后的出生点
+  x: 0.5
+  y: 100.0
+  z: 0.5
+  yaw: 0.0
+  pitch: 0.0
+time-limit: 120                             # 限时（秒）
+# game-mode: SURVIVAL                       # 可选：强制游戏模式
+# open-window:                              # 可选：现实时间开放窗口，支持多时段与跨午夜
+#   - start: "08:00"
+#     end: "09:00"
+#   - start: "12:00"
+#     end: "13:00"
+world-settings:
+  allow-break: false                        # 是否允许破坏
+  allow-place: false                        # 是否允许放置
+mobs:
+  - type: ZOMBIE                            # 原版：EntityType 名称
+    amount: 3                               # 数量
+    delay: 0                                # 生成时间（考核开始后第几秒）
+    x: 100.5
+    y: 100.0
+    z: 100.5
+    # name: "&c小僵尸"                      # 可选：自定义名称
+  - pool: "undead"                          # 引用 mob_pools/undead.yml
+    amount: 2
+    delay: 10
+    x: 110.5
+    y: 100.0
+    z: 100.5
+  # 区域随机生成（在 x/z 矩形内随机挑选安全位置）
+  # - type: ZOMBIE
+  #   amount: 10
+  #   delay: 0
+  #   region: "0,0,100,100"
+rewards:
+  money: 100.0                              # 金币（Vault）
+  exp: 50                                   # 经验值（经验点）
+  commands:                                 # 自定义命令（控制台执行）
+    - "give %player% diamond 1"
+    - "broadcast &e%player% 通过了 %exam% 考核！"
 ```
 
 ### 怪物池
 
-在 `config.yml` 根节点定义命名怪物池，池内条目支持原版生物与 MythicMobs 生物，`weight` 为抽取权重（默认 1）：
+每个文件对应一个怪物池，文件名即池名。`mob_pools/undead.yml`：
 
 ```yaml
-mob-pools:
-  undead:
-    - type: ZOMBIE
-      weight: 3
-    - type: SKELETON
-      weight: 2
-      name: "&7骷髅射手"          # 可选：该条目生成时的显示名
-    - mythicmob: "SkeletonKing"   # 需安装 MythicMobs 且名称存在
-      weight: 1
+mobs:
+  - type: ZOMBIE
+    weight: 3
+  - type: SKELETON
+    weight: 2
+    name: "&7骷髅射手"          # 可选：该条目生成时的显示名
+  - mythicmob: "SkeletonKing"   # 需安装 MythicMobs 且名称存在
+    weight: 1
   # 字符串简写：原版生物名（权重 1）；MythicMobs 可写 "mythic:生物名"
-  simple:
-    - "SPIDER"
-    - "mythic:ZombieLord"
+  # - "SPIDER"
+  # - "mythic:ZombieLord"
 ```
 
-刷怪点位可以用 `pool: <池名>` 引用命名池（不区分大小写），也可以直接在点位内联一份列表：
+在考核文件中用 `pool: "undead"` 引用（不区分大小写），也可以直接在点位内联一份列表：
 
 ```yaml
 mobs:
@@ -196,6 +210,19 @@ mobs:
 ```
 
 每生成一只生物都会独立抽取一次，因此同一场考核中可能混有多种生物；生物意外消失后，会按当时抽中的类型在原点位重生。若引用的池不存在或池为空，该点位会被跳过并输出警告。
+
+### 旧版配置迁移
+
+1.5.1 启动或 `/exam reload` 时会自动检测旧版 `config.yml` 中的 `exams` 和 `mob-pools` 节：
+
+1. 先备份原文件为 `config.yml.legacy-<时间>.bak`；
+2. 把每个考核写入 `Exams/<id>.yml`，每个怪物池写入 `mob_pools/<id>.yml`；
+3. 全部成功写入后，从 `config.yml` 中移除旧节，避免重复加载；
+4. 若目标文件已存在，保留新文件并跳过旧条目（新格式优先）；
+5. 如果迁移失败，旧节会保留，并在加载时做兼容读取，服务器不会直接失去配置。
+
+新安装会直接生成 `Exams/exam1.yml`、`Exams/exam2.yml` 与 `mob_pools/undead.yml` 示例。
+
 
 ### 区域随机生成
 
@@ -258,7 +285,7 @@ settings:
 
 公告文案在 `messages.yml` 的 `exam-notification-open` / `exam-notification-close` 中自定义，支持 `{exam}`（显示名）、`{id}`（考核 ID）、`{window}`（开放时段）。插件启动时只记录当前开放状态，不会为启动前已经开放的考核补发公告；之后仅在状态切换时公告。
 
-挑战（全局倍率，多个挑战相乘叠加）与考核附加配置：
+挑战倍率在 `config.yml` 中配置（多个挑战相乘叠加）：
 
 ```yaml
 challenges:                 # 倍率可覆盖，如把禁用护甲调为 6.0
@@ -270,28 +297,30 @@ challenges:                 # 倍率可覆盖，如把禁用护甲调为 6.0
   half-time: 2.0            # 考核时间减半
   no-weapon: 2.0            # 禁用武器（剑/斧/重锤/矛）
   no-armor: 5.0             # 不允许穿戴护甲
+```
 
-exams:
-  exam1:
-    entry-fee: 100.0        # 参加费用（金币，Vault；0 = 免费）
-    # allowed-challenges:   # 可选：允许携带的挑战（不写 = 允许全部）
-    #   - half-health
-    challenge-rewards:      # 完成挑战数量的额外奖励（取 完成数 <= N 的最大档位），每档可独立自定义
-      3:                    # 完成 3 个挑战
-        money: 1000.0       # 金币
-        exp: 0              # 经验
-        points: 0           # 点券（走 settings.voucher-command）
-        commands: []        # 自定义命令（%player%/%exam%）
-      # 5:
-      #   points: 3
-      # 6:
-      #   commands:
-      #     - "lp user %player% parent add vip 3d"
-    first-win-rewards:      # 初次通过该考核的额外奖励
-      money: 200.0
-      exp: 100
-      commands:
-        - "give %player% netherite_ingot 1"
+考核自己的费用、允许挑战与额外奖励写在 `Exams/<id>.yml`：
+
+```yaml
+entry-fee: 100.0        # 参加费用（金币，Vault；0 = 免费）
+# allowed-challenges:   # 可选：允许携带的挑战（不写 = 允许全部）
+#   - half-health
+challenge-rewards:      # 完成挑战数量的额外奖励（取 完成数 <= N 的最大档位），每档可独立自定义
+  3:                    # 完成 3 个挑战
+    money: 1000.0       # 金币
+    exp: 0              # 经验
+    points: 0           # 点券（走 settings.voucher-command）
+    commands: []        # 自定义命令（%player%/%exam%）
+  # 5:
+  #   points: 3
+  # 6:
+  #   commands:
+  #     - "lp user %player% parent add vip 3d"
+first-win-rewards:      # 初次通过该考核的额外奖励
+  money: 200.0
+  exp: 100
+  commands:
+    - "give %player% netherite_ingot 1"
 ```
 
 ## 占位符
@@ -364,3 +393,5 @@ exams:
 - `/exam reload` 会重新读取挑战倍率；配置中删除的挑战不会残留旧倍率。
 - 命令白名单按命令标签精确匹配（配置 `/msg` 不会放行 `/msgfoo`）；如需限制到具体参数，可写完整前缀如 `/msg hello`。
 - `reload` 会更新挑战倍率、提醒、暂停等全局设置；已开始考核的限时、挑战选择与场地配置沿用启动时的快照。
+- 配置文件拆分后，考核 ID 由 `Exams/<文件名>.yml` 决定，怪物池 ID 由 `mob_pools/<文件名>.yml` 决定；改文件名即改 ID。`/exam reload` 可重新加载这些文件夹。
+- 旧配置迁移会先备份 `config.yml.legacy-<时间>.bak`；如果 `Exams/` 或 `mob_pools/` 中已有同名文件，则保留新文件、跳过旧条目，避免覆盖手写配置。迁移失败时旧节保留并兼容读取，不会导致服务器直接失去考核/怪物池。

@@ -13,6 +13,7 @@ import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
@@ -21,7 +22,7 @@ import java.util.Locale;
 import java.util.Map;
 
 /**
- * 负责加载 / 重载 config.yml 与 messages.yml，并提供便捷的消息发送。
+ * 负责加载 / 重载全局 config.yml、messages.yml、Exams/*.yml 与 mob_pools/*.yml。
  */
 public class ConfigManager {
 
@@ -58,10 +59,14 @@ public class ConfigManager {
     }
 
     public void reload() {
+        File dataFolder = plugin.getDataFolder();
+        File configFile = new File(dataFolder, "config.yml");
+        boolean freshInstall = !configFile.exists();
+
         saveDefault("config.yml");
         saveDefault("messages.yml");
-        config = YamlConfiguration.loadConfiguration(new File(plugin.getDataFolder(), "config.yml"));
-        messages = YamlConfiguration.loadConfiguration(new File(plugin.getDataFolder(), "messages.yml"));
+        config = YamlConfiguration.loadConfiguration(configFile);
+        messages = YamlConfiguration.loadConfiguration(new File(dataFolder, "messages.yml"));
         // 旧版 messages.yml 可能缺少新增的键：用内置资源作为默认值兜底
         InputStream defaultsStream = plugin.getResource("messages.yml");
         if (defaultsStream != null) {
@@ -71,7 +76,38 @@ public class ConfigManager {
                 plugin.getLogger().warning("加载内置 messages.yml 默认值失败：" + e.getMessage());
             }
         }
+
+        // 旧版 exams / mob-pools 集中式配置：拆分到独立文件并备份
+        ConfigLayoutMigrator.migrate(config, configFile, dataFolder, plugin.getLogger());
+        if (freshInstall) {
+            saveExampleFiles();
+        }
+        // 迁移可能修改了 config.yml（移除旧节），重新读取全局设置
+        config = YamlConfiguration.loadConfiguration(configFile);
         parse();
+    }
+
+    private void saveExampleFiles() {
+        saveResourceIfMissing(ConfigLayoutMigrator.EXAMS_DIR + "/exam1.yml");
+        saveResourceIfMissing(ConfigLayoutMigrator.EXAMS_DIR + "/exam2.yml");
+        saveResourceIfMissing(ConfigLayoutMigrator.MOB_POOLS_DIR + "/undead.yml");
+    }
+
+    private void saveResourceIfMissing(String name) {
+        File target = new File(plugin.getDataFolder(), name);
+        if (target.exists()) {
+            return;
+        }
+        File parent = target.getParentFile();
+        if (parent != null && !parent.exists() && !parent.mkdirs()) {
+            plugin.getLogger().warning("无法创建配置文件夹：" + parent.getAbsolutePath());
+            return;
+        }
+        try {
+            plugin.saveResource(name, false);
+        } catch (IllegalArgumentException e) {
+            plugin.getLogger().warning("缺少内置配置资源：" + name);
+        }
     }
 
     public String format(String key) {
@@ -120,34 +156,53 @@ public class ConfigManager {
                 Math.min(2.0, config.getDouble("settings.exam-notifications.sound.pitch", 1.0)));
         challenges.load(config.getConfigurationSection("challenges"));
         parseMobPools();
-
-        ConfigurationSection examSection = config.getConfigurationSection("exams");
-        if (examSection == null) {
-            return;
-        }
-        for (String key : examSection.getKeys(false)) {
-            ConfigurationSection s = examSection.getConfigurationSection(key);
-            if (s == null) {
-                continue;
-            }
-            ExamConfig ec = ExamConfig.parse(key, s, plugin.getLogger(), mobPools);
-            if (ec != null) {
-                exams.put(key.toLowerCase(Locale.ROOT), ec);
-            }
-        }
+        parseExams();
+        plugin.getLogger().info("已加载 " + exams.size() + " 个考核、" + mobPools.size() + " 个怪物池。");
     }
 
     /**
-     * 解析全局怪物池（config.yml 的 mob-pools 节）。
-     * 池名按小写索引，点位中的 pool 引用不区分大小写。
+     * 从 mob_pools/*.yml 加载命名怪物池；文件名为池名。
      */
     private void parseMobPools() {
         mobPools.clear();
-        ConfigurationSection section = config.getConfigurationSection("mob-pools");
-        if (section == null) {
-            return;
+        File dir = new File(plugin.getDataFolder(), ConfigLayoutMigrator.MOB_POOLS_DIR);
+        ensureDirectory(dir);
+        for (File file : yamlFiles(dir)) {
+            String id = idOf(file);
+            if (id.isBlank()) {
+                continue;
+            }
+            YamlConfiguration yml = YamlConfiguration.loadConfiguration(file);
+            List<?> entries = firstList(yml, "mobs", "entries", "pool", id);
+            if (entries == null || entries.isEmpty()) {
+                plugin.getLogger().warning("怪物池文件 " + file.getName()
+                        + " 缺少 mobs 列表，已跳过。");
+                continue;
+            }
+            MobPool pool = MobPool.parse(id, entries, plugin.getLogger());
+            if (pool != null) {
+                MobPool previous = mobPools.put(id.toLowerCase(Locale.ROOT), pool);
+                if (previous != null) {
+                    plugin.getLogger().warning("怪物池 ID 重复（不区分大小写）：" + id);
+                }
+            }
         }
+
+        // 迁移失败导致旧节仍存在时，补齐文件夹中尚未加载的条目
+        ConfigurationSection legacyPools = config.getConfigurationSection(
+                ConfigLayoutMigrator.LEGACY_MOB_POOLS);
+        if (legacyPools != null) {
+            plugin.getLogger().warning("检测到未迁移的旧 mob-pools 节，正在兼容读取。");
+            parseLegacyMobPools(legacyPools);
+        }
+    }
+
+    private void parseLegacyMobPools(ConfigurationSection section) {
         for (String key : section.getKeys(false)) {
+            String lower = key.toLowerCase(Locale.ROOT);
+            if (mobPools.containsKey(lower)) {
+                continue; // 新文件夹优先
+            }
             List<?> entries = section.getList(key);
             if (entries == null || entries.isEmpty()) {
                 plugin.getLogger().warning("mob-pools." + key + " 不是有效的怪物列表，已忽略该怪物池。");
@@ -155,8 +210,100 @@ public class ConfigManager {
             }
             MobPool pool = MobPool.parse(key, entries, plugin.getLogger());
             if (pool != null) {
-                mobPools.put(key.toLowerCase(Locale.ROOT), pool);
+                mobPools.put(lower, pool);
             }
+        }
+    }
+
+    /**
+     * 从 Exams/*.yml 加载考核；文件名为考核 ID，文件根节点即考核配置。
+     */
+    private void parseExams() {
+        exams.clear();
+        File dir = new File(plugin.getDataFolder(), ConfigLayoutMigrator.EXAMS_DIR);
+        ensureDirectory(dir);
+        for (File file : yamlFiles(dir)) {
+            String id = idOf(file);
+            if (id.isBlank()) {
+                continue;
+            }
+            YamlConfiguration yml = YamlConfiguration.loadConfiguration(file);
+            ConfigurationSection section = unwrapExamSection(yml, id);
+            ExamConfig exam = ExamConfig.parse(id, section, plugin.getLogger(), mobPools);
+            if (exam != null) {
+                ExamConfig previous = exams.put(id.toLowerCase(Locale.ROOT), exam);
+                if (previous != null) {
+                    plugin.getLogger().warning("考核 ID 重复（不区分大小写）：" + id);
+                }
+            }
+        }
+
+        // 迁移失败或旧配置尚未处理时的兼容补齐
+        ConfigurationSection legacyExams = config.getConfigurationSection(
+                ConfigLayoutMigrator.LEGACY_EXAMS);
+        if (legacyExams != null) {
+            plugin.getLogger().warning("检测到未迁移的旧 exams 节，正在兼容读取。");
+            parseLegacyExams(legacyExams);
+        }
+    }
+
+    private void parseLegacyExams(ConfigurationSection section) {
+        for (String key : section.getKeys(false)) {
+            String lower = key.toLowerCase(Locale.ROOT);
+            if (exams.containsKey(lower)) {
+                continue; // 新文件夹优先
+            }
+            ConfigurationSection examSection = section.getConfigurationSection(key);
+            if (examSection == null) {
+                continue;
+            }
+            ExamConfig exam = ExamConfig.parse(key, examSection, plugin.getLogger(), mobPools);
+            if (exam != null) {
+                exams.put(lower, exam);
+            }
+        }
+    }
+
+    /**
+     * 兼容误把考核包在 {@code exam1:} 下创建的文件；正常文件根节点直接是配置。
+     */
+    private ConfigurationSection unwrapExamSection(YamlConfiguration yml, String id) {
+        if (!yml.isSet("worlds") && yml.getKeys(false).size() == 1) {
+            String key = yml.getKeys(false).iterator().next();
+            if (key.equalsIgnoreCase(id) && yml.isConfigurationSection(key)) {
+                return yml.getConfigurationSection(key);
+            }
+        }
+        return yml;
+    }
+
+    private List<?> firstList(YamlConfiguration yml, String... paths) {
+        for (String path : paths) {
+            if (yml.isList(path)) {
+                return yml.getList(path);
+            }
+        }
+        return null;
+    }
+
+    private List<File> yamlFiles(File dir) {
+        File[] files = dir.listFiles(file -> file.isFile()
+                && file.getName().toLowerCase(Locale.ROOT).endsWith(".yml"));
+        if (files == null) {
+            return List.of();
+        }
+        Arrays.sort(files, Comparator.comparing(File::getName, String.CASE_INSENSITIVE_ORDER));
+        return Arrays.asList(files);
+    }
+
+    private String idOf(File file) {
+        String name = file.getName();
+        return name.substring(0, name.length() - 4);
+    }
+
+    private void ensureDirectory(File dir) {
+        if (!dir.exists() && !dir.mkdirs()) {
+            plugin.getLogger().warning("无法创建配置文件夹：" + dir.getAbsolutePath());
         }
     }
 

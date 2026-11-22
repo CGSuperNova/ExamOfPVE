@@ -54,7 +54,7 @@ public class MobPool {
      */
     public static MobPool parse(String id, List<?> raw, Logger logger) {
         List<MobDefinition> entries = new ArrayList<>();
-        String context = "mob-pools." + id;
+        String context = "怪物池 " + id;
         for (Object item : raw) {
             MobDefinition definition = parseEntry(item, logger, context);
             if (definition != null) {

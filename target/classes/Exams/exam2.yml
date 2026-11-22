@@ -1,0 +1,39 @@
+# ================================================================
+#  考核 exam2（文件名即考核 ID）
+#  MythicMobs + 允许修改地图示例
+# ================================================================
+
+display-name: "&c进阶考核"
+
+worlds:
+  - "exam2_world"
+
+time-limit: 180
+
+# 参加费用（0 = 免费）
+entry-fee: 0.0
+
+# 完成 3 个挑战给 2 点券（示例：与 exam1 的奖励独立设置）
+challenge-rewards:
+  3:
+    points: 2
+
+# 允许破坏/放置，考核结束后插件会自动恢复地图原样
+world-settings:
+  allow-break: true
+  allow-place: true
+
+mobs:
+  # MythicMobs 生物（需安装 MythicMobs，且该生物名在 MythicMobs 中存在）
+  - mythicmob: "SkeletonKing"
+    amount: 1
+    delay: 0
+    x: 0.5
+    y: 100.0
+    z: 0.5
+
+rewards:
+  money: 500.0
+  exp: 100
+  commands:
+    - "broadcast &e%player% 通过了 %exam% 考核！"
