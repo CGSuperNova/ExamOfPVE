@@ -60,6 +60,8 @@ public class ExamSession {
     private final Map<UUID, MobSpawnConfig> entityConfigs = new ConcurrentHashMap<>();
     private final Map<UUID, MobDefinition> entityDefinitions = new ConcurrentHashMap<>();
     private final Map<UUID, Location> entitySpawnLocations = new ConcurrentHashMap<>();
+    /** 连续缺失检查次数，避免区块卸载/重载期间误判为永久消失。 */
+    private final Map<UUID, Integer> missingMobChecks = new ConcurrentHashMap<>();
     /** 区域刷怪：每个区域点位已经使用过的位置（用于 2 格间距约束）。 */
     private final Map<MobSpawnConfig, List<Location>> regionSpawnPoints = new ConcurrentHashMap<>();
     private final Map<BlockKey, BlockSnapshot> snapshots = new ConcurrentHashMap<>();
@@ -359,11 +361,35 @@ public class ExamSession {
         return entityDefinitions.remove(uuid);
     }
 
+    public MobSpawnConfig getEntityConfig(UUID uuid) {
+        return entityConfigs.get(uuid);
+    }
+
+    public MobDefinition getEntityDefinition(UUID uuid) {
+        return entityDefinitions.get(uuid);
+    }
+
+    public Location getEntitySpawnLocation(UUID uuid) {
+        return entitySpawnLocations.get(uuid);
+    }
+
+    /**
+     * 记录一次“实体不在世界中”的检查；返回连续缺失次数。
+     */
+    public int incrementMissingMobCheck(UUID uuid) {
+        return missingMobChecks.merge(uuid, 1, Integer::sum);
+    }
+
+    public void clearMissingMobCheck(UUID uuid) {
+        missingMobChecks.remove(uuid);
+    }
+
     public void onEntityKilled(UUID uuid) {
         aliveMobs.remove(uuid);
         entityConfigs.remove(uuid);
         entityDefinitions.remove(uuid);
         entitySpawnLocations.remove(uuid);
+        missingMobChecks.remove(uuid);
         pendingKills.decrementAndGet();
         updateMobGlow();
     }
@@ -372,6 +398,7 @@ public class ExamSession {
         aliveMobs.remove(uuid);
         entityDefinitions.remove(uuid);
         entitySpawnLocations.remove(uuid);
+        missingMobChecks.remove(uuid);
     }
 
     /**
@@ -439,6 +466,7 @@ public class ExamSession {
      */
     public void clearSpawnTracking() {
         entitySpawnLocations.clear();
+        missingMobChecks.clear();
         regionSpawnPoints.clear();
     }
 

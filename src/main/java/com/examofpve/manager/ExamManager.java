@@ -66,6 +66,8 @@ public class ExamManager {
     /** 成功通关后的 5 秒停留窗口：场地仍受保护，且不允许立刻开始下一场。 */
     private final Set<String> finishingWorlds = ConcurrentHashMap.newKeySet();
     private final Set<UUID> finishingPlayers = ConcurrentHashMap.newKeySet();
+    /** 周期检查追踪生物是否仍在世界中：避免区块卸载/加载触发反复重生。 */
+    private BukkitTask mobReconcileTask;
 
     public ExamManager(ExamOfPVEPlugin plugin) {
         this.plugin = plugin;
@@ -73,6 +75,8 @@ public class ExamManager {
         this.worldManager = plugin.getWorldManager();
         this.mobSpawner = plugin.getMobSpawner();
         this.economyService = plugin.getEconomyService();
+        this.mobReconcileTask = Bukkit.getScheduler().runTaskTimer(
+                plugin, this::reconcileTrackedMobs, 20L, 20L);
     }
 
     public boolean isInExam(UUID playerId) {
@@ -559,18 +563,81 @@ public class ExamManager {
         checkWin(session);
     }
 
-    public void onEntityDespawn(Entity entity) {
-        ExamSession session = entityOwner.remove(entity.getUniqueId());
-        if (session == null || session.isFinished() || session.isDeathHandled()) {
-            return;
+    /**
+     * 周期核对已注册生物是否仍在世界中。
+     *
+     * <p>不再监听 {@code EntityRemoveFromWorldEvent} 做“立即重生”：该事件也会在
+     * 区块卸载时触发，1.21.11 下立即重生会导致实体反复移除/生成（表现为抽搐、
+     * 装备音效刷屏、普通攻击无法命中）。这里改为每秒检查一次，并跳过未加载区块；</p>
+     *
+     * <p>只有连续两次检查都缺失、且生物所在区块已加载时，才重新生成。</p>
+     */
+    private void reconcileTrackedMobs() {
+        for (ExamSession session : new ArrayList<>(sessions.values())) {
+            if (session.isFinished() || session.isDeathHandled()) {
+                continue;
+            }
+            for (UUID uuid : new ArrayList<>(session.getAliveMobs())) {
+                Entity entity = Bukkit.getEntity(uuid);
+                if (entity != null) {
+                    if (entity.isDead()) {
+                        // 死亡实体由 EntityDeathEvent 处理
+                        continue;
+                    }
+                    if (entity.isValid()) {
+                        session.clearMissingMobCheck(uuid);
+                        continue;
+                    }
+                    // 无效实体（已被移除但引用尚在）按缺失处理
+                }
+
+                MobSpawnConfig cfg = session.getEntityConfig(uuid);
+                if (cfg == null) {
+                    // 没有可用的重生配置，无法继续；豁免目标避免卡进度
+                    session.clearMissingMobCheck(uuid);
+                    session.waiveKill();
+                    checkWin(session);
+                    continue;
+                }
+
+                World world = Bukkit.getWorld(session.getWorldName());
+                if (world == null) {
+                    continue;
+                }
+                Location location = session.getEntitySpawnLocation(uuid);
+                if (location == null && !cfg.isRegionSpawn()) {
+                    location = mobSpawner.pointLocation(cfg, world);
+                }
+                if (location == null || location.getWorld() == null) {
+                    continue;
+                }
+                // 区块卸载时实体暂时不可见，等区块重新加载；不要在这里重生
+                if (!location.getWorld().isChunkLoaded(
+                        location.getBlockX() >> 4, location.getBlockZ() >> 4)) {
+                    continue;
+                }
+
+                int missingChecks = session.incrementMissingMobCheck(uuid);
+                if (missingChecks < 2) {
+                    continue;
+                }
+                respawnMissingEntity(session, uuid);
+            }
         }
-        MobSpawnConfig cfg = session.removeEntityConfig(entity.getUniqueId());
-        MobDefinition definition = session.removeEntityDefinition(entity.getUniqueId());
-        Location spawnLocation = session.removeEntitySpawnLocation(entity.getUniqueId());
-        session.onEntityDespawned(entity.getUniqueId());
+    }
+
+    /**
+     * 重生一个确实从世界中消失的追踪生物。
+     * 必须在确认其所在区块已加载后调用，避免区块卸载造成的误判。
+     */
+    private void respawnMissingEntity(ExamSession session, UUID uuid) {
+        entityOwner.remove(uuid);
+        MobSpawnConfig cfg = session.removeEntityConfig(uuid);
+        MobDefinition definition = session.removeEntityDefinition(uuid);
+        Location spawnLocation = session.removeEntitySpawnLocation(uuid);
+        session.onEntityDespawned(uuid);
 
         if (cfg == null) {
-            // 没有对应点位配置，无法重生；豁免该目标避免卡进度
             session.waiveKill();
             checkWin(session);
             return;
@@ -596,13 +663,14 @@ public class ExamManager {
                     newRegionPoint = true;
                 }
             }
+        } else {
+            spawnLocation = mobSpawner.pointLocation(cfg, world);
         }
 
         MobDefinition respawnDefinition = definition != null ? definition : cfg.pickMob();
         Entity respawned = respawnDefinition == null ? null
                 : mobSpawner.spawn(respawnDefinition, cfg, world, spawnLocation);
         if (respawned != null) {
-            // 暂停期间重生的生物同样关闭 AI
             if (session.isPaused() && respawned instanceof LivingEntity living) {
                 living.setAI(false);
             }
@@ -978,6 +1046,10 @@ public class ExamManager {
     // ================= 关闭 =================
 
     public void shutdown() {
+        if (mobReconcileTask != null) {
+            mobReconcileTask.cancel();
+            mobReconcileTask = null;
+        }
         for (ExamSession session : new ArrayList<>(sessions.values())) {
             endExam(session, ExamOutcome.ERROR, false);
         }

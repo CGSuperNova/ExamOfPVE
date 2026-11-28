@@ -1,6 +1,5 @@
 package com.examofpve.listener;
 
-import com.destroystokyo.paper.event.entity.EntityRemoveFromWorldEvent;
 import com.examofpve.ExamOfPVEPlugin;
 import com.examofpve.manager.ExamManager;
 import com.examofpve.session.ExamSession;
@@ -67,13 +66,6 @@ public class PlayerListener implements Listener {
     @EventHandler
     public void onEntityDeath(EntityDeathEvent event) {
         manager().onEntityDeath(event.getEntity());
-    }
-
-    @EventHandler
-    public void onEntityRemoveFromWorld(EntityRemoveFromWorldEvent event) {
-        // 直接调用 manager 的统一处理方法
-        // 注意: onEntityDespawn 方法内部需要能处理所有类型的实体移除
-        manager().onEntityDespawn(event.getEntity());
     }
 
     /**

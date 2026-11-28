@@ -84,6 +84,15 @@ public class MobSpawner {
         }
         World targetWorld = actualLocation.getWorld();
 
+        // 1.21.11 下若生成区块未加载，实体可能立即被移除并触发反复重生；
+        // 生成前先确保区块已加载。
+        try {
+            targetWorld.getChunkAt(actualLocation).load();
+        } catch (RuntimeException e) {
+            plugin.getLogger().warning("加载生物生成区块失败：" + actualLocation + "（" + e.getMessage() + "）");
+            return null;
+        }
+
         Entity entity;
         try {
             if (definition.isMythic()) {
@@ -208,7 +217,10 @@ public class MobSpawner {
         return true;
     }
 
-    private static Location pointLocation(MobSpawnConfig cfg, World world) {
+    /**
+     * 固定点位对应的生成位置（区域点位请使用 pickRegionLocation）。
+     */
+    public Location pointLocation(MobSpawnConfig cfg, World world) {
         return new Location(world, cfg.getX(), cfg.getY(), cfg.getZ(),
                 cfg.getYaw(), cfg.getPitch());
     }
