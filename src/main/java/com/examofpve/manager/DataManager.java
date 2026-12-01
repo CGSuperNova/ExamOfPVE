@@ -4,6 +4,7 @@ import com.examofpve.ExamOfPVEPlugin;
 import com.examofpve.config.ChallengeConfig;
 import com.examofpve.session.PendingEffects;
 import org.bukkit.GameMode;
+import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.inventory.ItemStack;
 
@@ -30,6 +31,10 @@ public class DataManager {
     private final ExamOfPVEPlugin plugin;
     private File file;
     private YamlConfiguration data;
+    /** 排行榜容量（settings.leaderboard-size，10~50）。 */
+    private int leaderboardSize = 10;
+    /** 每玩家每考核的考核日志条数（settings.log-capacity）。 */
+    private int logCapacity = 20;
 
     public DataManager(ExamOfPVEPlugin plugin) {
         this.plugin = plugin;
@@ -39,6 +44,11 @@ public class DataManager {
     public void reload() {
         file = new File(plugin.getDataFolder(), "data.yml");
         data = YamlConfiguration.loadConfiguration(file);
+        // 同步全局容量设置（ConfigManager 在 onEnable / /exam reload 中先于本方法完成解析）
+        if (plugin.getConfigManager() != null) {
+            this.leaderboardSize = Math.max(10, Math.min(50, plugin.getConfigManager().getLeaderboardSize()));
+            this.logCapacity = Math.max(5, Math.min(100, plugin.getConfigManager().getLogCapacity()));
+        }
         if (!file.exists()) {
             save();
         }
@@ -111,6 +121,19 @@ public class DataManager {
         public int plays;
         public int wins;
         public double bestTime; // 秒，0 表示暂无
+        public long coinEarned; // 累计通关获得怪物币（2.0）
+    }
+
+    /**
+     * 记录玩家在某考核累计获得的怪物币（2.0；模拟考核不会调用本方法）。
+     */
+    public void recordCoinEarned(UUID playerId, String examId, long amount) {
+        if (amount <= 0) {
+            return;
+        }
+        String path = "stats." + playerId + "." + examId + ".coin-earned";
+        data.set(path, data.getLong(path, 0) + amount);
+        save();
     }
 
     public ExamStats getStats(UUID playerId, String examId) {
@@ -119,6 +142,7 @@ public class DataManager {
         stats.plays = data.getInt(path + ".plays", 0);
         stats.wins = data.getInt(path + ".wins", 0);
         stats.bestTime = data.getDouble(path + ".best-time", 0.0);
+        stats.coinEarned = data.getLong(path + ".coin-earned", 0);
         return stats;
     }
 
@@ -150,6 +174,22 @@ public class DataManager {
         return firstWin;
     }
 
+    /**
+     * 玩家在全部考核中的总通关数（2.0，PAPI total_wins / 悬浮字用）。
+     */
+    public long getTotalWins(UUID playerId) {
+        String base = "stats." + playerId;
+        ConfigurationSection section = data.getConfigurationSection(base);
+        if (section == null) {
+            return 0;
+        }
+        long total = 0;
+        for (String examId : section.getKeys(false)) {
+            total += section.getLong(examId + ".wins", 0);
+        }
+        return total;
+    }
+
     // ---------------- 排行榜 ----------------
 
     private void updateLeaderboard(UUID playerId, String playerName, String examId, double time) {
@@ -166,8 +206,8 @@ public class DataManager {
         list.add(entry);
 
         list.sort((a, b) -> Double.compare(toDouble(a.get("time")), toDouble(b.get("time"))));
-        if (list.size() > 10) {
-            list = new ArrayList<>(list.subList(0, 10));
+        if (list.size() > leaderboardSize) {
+            list = new ArrayList<>(list.subList(0, leaderboardSize));
         }
         data.set(path, list);
     }
@@ -223,7 +263,7 @@ public class DataManager {
         entry.put("multiplier", multiplier);
         entry.put("pauses", pauses);
         list.add(0, entry);
-        while (list.size() > 20) {
+        while (list.size() > logCapacity) {
             list.remove(list.size() - 1);
         }
         data.set(path, list);

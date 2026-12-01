@@ -26,6 +26,18 @@ settings:
   # 用于"同时完成多个挑战"的点券奖励。留空则禁用点券奖励。
   voucher-command: "points give %player% %amount%"
 
+  # 怪物币发放命令模板（%player% = 玩家名，%amount% = 数量）。（2.0 新增）
+  # 用于 rewards / first-win-rewards / challenge-rewards 中的 coin 字段。
+  # 默认走 CMI 的 usermeta 计数；留空则禁用怪物币奖励。
+  coin-command: "cmi usermeta %player% increment monster_coin %amount%"
+
+  # 排行榜容量（每场考核保留的最快成绩条数，10~50）。（2.0 新增）
+  # 影响数据文件、/exam top 输出与 %examofpve_top_*% 占位符可取到的名次范围。
+  leaderboard-size: 10
+
+  # 每玩家每考核保留的考核日志条数（5~100）。（2.0 新增）
+  log-capacity: 20
+
   # /exam list 中是否隐藏未到开放时间的考核
   # （false = 全部显示，未开放的标注"未开放"；true = 不显示未开放的考核）
   list-hide-closed: false
@@ -87,6 +99,28 @@ challenges:
   no-armor: 5.0               # 不允许穿戴护甲
 
 # ----------------------------------------------------------------
+#  模拟考核（2.0 原生支持）
+#  模拟考核 = 随时可开 + 真实地图/怪物/流程 + 零奖励的练习场。
+#  考核 ID 以 id-prefix 开头的考核被视为模拟考核；/exam sim start <id> [秒数] [god|nogod]
+#  发起。模拟考核不写入统计 / 排行 / 日志 / 任何奖励（防刷硬约束）。
+# ----------------------------------------------------------------
+simulation:
+  enabled: true
+  # 全服同时进行的模拟考核上限。这是保护性能的核心旋钮：
+  # 每场占用 1 张世界，建议设为服务器可承受的"额外常驻世界数"（2~6）。
+  max-concurrent: 4
+  queue:
+    enabled: true
+    check-ticks: 40          # 每 2 秒尝试从队列拉人（20 tick = 1 秒）
+  duration:
+    min-seconds: 60
+    max-seconds: 3600        # 硬上限 60 分钟，代码里还会再次 clamp
+  god-buffer-seconds: 30     # tgod 时长 = 考核时长 + 该缓冲
+  id-prefix: "sim-"          # 只有该前缀的考核才被当模拟考核（防绕过奖励）
+  # 模拟考核中的命令放行模式：all = 完全解禁（默认）；whitelist = 仍按白名单拦截
+  allowed-commands-mode: all
+
+# ----------------------------------------------------------------
 #  考核与怪物池已拆分到独立文件：
 #    Exams/exam1.yml        -> 考核 ID 为 exam1
 #    Exams/exam2.yml        -> 考核 ID 为 exam2
@@ -95,4 +129,10 @@ challenges:
 #  在考核文件中通过 pool: "undead" 引用怪物池。
 #  旧版 config.yml 中的 exams / mob-pools 会自动迁移；原文件会备份为
 #  config.yml.legacy-<时间>.bak。
+#
+#  考核文件可用的新字段（2.0，全部可选）：
+#    world-group: shared     # 世界池分组标记（shared/exam/sim...），用于重复引用检测
+#    allowed-commands:       # 考核级命令白名单（不写 = 用全局白名单）
+#      - "/msg"
+#    rewards.coin: 5         # 通关怪物币奖励（走 settings.coin-command，不乘挑战倍率）
 # ----------------------------------------------------------------

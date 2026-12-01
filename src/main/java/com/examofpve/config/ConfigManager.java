@@ -35,6 +35,9 @@ public class ConfigManager {
     private boolean debug = false;
     private List<String> allowedCommandsDuringExam = new ArrayList<>();
     private String voucherCommand = "";       // 点券发放命令模板
+    private String coinCommand = "";          // 怪物币发放命令模板（2.0）
+    private int leaderboardSize = 10;         // 排行榜容量（2.0，可扩到 50）
+    private int logCapacity = 20;             // 每玩家每考核考核日志条数（2.0）
     private boolean hideClosedInList = false; // 列表中隐藏未开放考核
     private double voidY = -64.0;             // 虚空传送 Y 阈值
     private boolean pauseEnabled = true;      // 考核暂停开关
@@ -126,6 +129,10 @@ public class ConfigManager {
         debug = config.getBoolean("debug", false);
         allowedCommandsDuringExam = config.getStringList("settings.allowed-commands-during-exam");
         voucherCommand = config.getString("settings.voucher-command", "");
+        coinCommand = config.getString("settings.coin-command",
+                "cmi usermeta %player% increment monster_coin %amount%");
+        leaderboardSize = Math.max(10, Math.min(50, config.getInt("settings.leaderboard-size", 10)));
+        logCapacity = Math.max(5, Math.min(100, config.getInt("settings.log-capacity", 20)));
         hideClosedInList = config.getBoolean("settings.list-hide-closed", false);
         voidY = config.getDouble("settings.void-teleport-y", -64.0);
         pauseEnabled = config.getBoolean("settings.pause-enabled", true);
@@ -244,6 +251,31 @@ public class ConfigManager {
         if (legacyExams != null) {
             plugin.getLogger().warning("检测到未迁移的旧 exams 节，正在兼容读取。");
             parseLegacyExams(legacyExams);
+        }
+
+        warnDuplicateWorldReferences();
+    }
+
+    /**
+     * 检测多个考核引用同一世界名的情况（2.0）。
+     * 世界挑选始终以各考核自己的 worlds 列表为准，同一世界被两个考核引用时
+     * 仍可正常运行（acquireWorld 会挑空闲副本），但意味着两个考核共享同一张
+     * 地图副本池——如果这不符合预期（如正式与模拟应物理隔离），管理员需要调整。
+     */
+    private void warnDuplicateWorldReferences() {
+        Map<String, List<String>> worldOwners = new LinkedHashMap<>();
+        for (ExamConfig exam : exams.values()) {
+            for (String world : exam.getWorlds()) {
+                worldOwners.computeIfAbsent(world.toLowerCase(Locale.ROOT), k -> new ArrayList<>())
+                        .add(exam.getId());
+            }
+        }
+        for (Map.Entry<String, List<String>> e : worldOwners.entrySet()) {
+            if (e.getValue().size() > 1) {
+                plugin.getLogger().warning("世界 " + e.getKey() + " 被多个考核引用："
+                        + String.join(", ", e.getValue())
+                        + "（这些考核共享同一副本池；如需隔离请检查 world-group 与 worlds 配置）");
+            }
         }
     }
 
@@ -381,6 +413,25 @@ public class ConfigManager {
 
     public String getVoucherCommand() {
         return voucherCommand;
+    }
+
+    public String getCoinCommand() {
+        return coinCommand;
+    }
+
+    public int getLeaderboardSize() {
+        return leaderboardSize;
+    }
+
+    public int getLogCapacity() {
+        return logCapacity;
+    }
+
+    /**
+     * 已解析的全局配置（2.0：供 SimSettings 等 2.0 模块在 reload 时复用同一份解析结果）。
+     */
+    public FileConfiguration getConfig() {
+        return config;
     }
 
     public boolean isHideClosedInList() {

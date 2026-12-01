@@ -1,5 +1,5 @@
 name: ExamOfPVE
-version: 1.5.2
+version: 2.0.0
 main: com.examofpve.ExamOfPVEPlugin
 api-version: '1.21'
 authors: [ExamOfPVE]
@@ -12,11 +12,12 @@ softdepend:
   - MythicMobs
   - Vault
   - PlaceholderAPI
+  - CMI
 
 commands:
   exam:
     description: ExamOfPVE 主命令
-    usage: /exam <list|start|forcestart|abort|settings|reload>
+    usage: /exam <list|start|forcestart|sim|abort|settings|reload>
     aliases: [examofpve, pveexam]
 
 permissions:

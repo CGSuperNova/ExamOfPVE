@@ -138,6 +138,16 @@ public class ExamManager {
      * @return 是否成功进入加载流程；false 表示被即时校验拦下
      */
     public boolean startExam(Player player, String examId, boolean force) {
+        return startExam(player, examId, force, 0);
+    }
+
+    /**
+     * 开始考核（2.0 新增重载：支持模拟考核的运行时时长覆盖）。
+     *
+     * @param simDurationOverride 模拟考核时长覆盖（秒）；&gt;0 时覆盖考核配置的 time-limit
+     *                            并把会话标记为模拟考核（零结算）。普通考核传 0。
+     */
+    public boolean startExam(Player player, String examId, boolean force, int simDurationOverride) {
         if (isPlayerFinishing(player.getUniqueId())) {
             configManager.send(player, "exam-finishing");
             return false;
@@ -205,6 +215,10 @@ public class ExamManager {
         if (challenges.contains(ChallengeConfig.HALF_TIME)) {
             timeLimit = Math.max(10, timeLimit / 2);
         }
+        boolean simulation = simDurationOverride > 0;
+        if (simulation) {
+            timeLimit = simDurationOverride; // 已由 SimManager.clampDuration 夹到 [min, max]
+        }
 
         int mobFactor = challenges.contains(ChallengeConfig.DOUBLE_MOBS) ? 2 : 1;
         int totalToKill = 0;
@@ -216,6 +230,10 @@ public class ExamManager {
                 challenges, multiplier, timeLimit, totalToKill);
         if (chargeFee) {
             session.markFeePaid();
+        }
+        if (simulation) {
+            session.setSimulation(true);
+            session.setSimDurationSeconds(simDurationOverride);
         }
         sessions.put(player.getUniqueId(), session);
         sessionByWorld.put(worldName, session);
@@ -462,6 +480,10 @@ public class ExamManager {
     public void onQuit(Player player) {
         ExamSession session = sessions.get(player.getUniqueId());
         if (session == null) {
+            // 排队中的模拟请求也要做无敌清理兜底（无会话则不占用闸门名额）
+            if (plugin.getSimManager() != null) {
+                plugin.getSimManager().onQuit(player.getUniqueId());
+            }
             return;
         }
         endExam(session, ExamOutcome.QUIT, false);
@@ -792,12 +814,24 @@ public class ExamManager {
         sessions.remove(session.getPlayerId());
         sessionByWorld.remove(worldName);
 
+        // 模拟考核：零结算（无奖励 / 无统计 / 无排行 / 无日志），随后释放闸门与无敌。
+        // 这是防刷硬约束：任何模拟会话不得触及 data.yml 与经济通道。
+        if (session.isSimulation()) {
+            if (plugin.getSimManager() != null) {
+                plugin.getSimManager().onSimEnded(session.getPlayerId());
+            }
+            if (player != null && player.isOnline() && success) {
+                configManager.send(player, "sim-success");
+            }
+            return;
+        }
+
         // 统计（不依赖玩家是否在线）
         double elapsed = success ? session.getElapsedSeconds() : 0.0;
         boolean firstWin = plugin.getDataManager().recordAttempt(
                 session.getPlayerId(), player.getName(), session.getExam().getId(), success, elapsed);
 
-        // 考核日志（每玩家每考核最近 20 条）
+        // 考核日志（每玩家每考核最近 N 条，settings.log-capacity）
         plugin.getDataManager().recordLog(
                 session.getPlayerId(), session.getExam().getId(), outcome.name(),
                 elapsed, session.getChallengeCount(), session.getMultiplier(),
@@ -883,6 +917,8 @@ public class ExamManager {
         if (exp > 0) {
             player.giveExp(exp);
         }
+        // 怪物币奖励：固定数值，不乘挑战倍率（避免经济膨胀；需要倍率请用 money/exp）。
+        grantCoin(player, session.getExam().getId(), rewards.getCoin());
         for (String command : rewards.getCommands()) {
             if (command == null || command.isBlank()) {
                 continue;
@@ -919,6 +955,7 @@ public class ExamManager {
         if (reward.getExp() > 0) {
             player.giveExp(reward.getExp());
         }
+        grantCoin(player, session.getExam().getId(), reward.getCoin());
         for (String command : reward.getCommands()) {
             if (command == null || command.isBlank()) {
                 continue;
@@ -956,6 +993,7 @@ public class ExamManager {
         if (rewards.getExp() > 0) {
             player.giveExp(rewards.getExp());
         }
+        grantCoin(player, session.getExam().getId(), rewards.getCoin());
         for (String command : rewards.getCommands()) {
             if (command == null || command.isBlank()) {
                 continue;
@@ -966,6 +1004,27 @@ public class ExamManager {
             Bukkit.dispatchCommand(Bukkit.getConsoleSender(), cmd);
         }
         configManager.send(player, "first-win-reward");
+    }
+
+    /**
+     * 发放怪物币奖励（2.0 新增货币通道）。
+     * 走 settings.coin-command 模板（默认 CMI usermeta increment），
+     * 由控制台执行；发放成功后写入玩家统计 coin-earned，供商城/悬浮字展示。
+     */
+    private void grantCoin(Player player, String examId, long amount) {
+        if (amount <= 0) {
+            return;
+        }
+        String template = configManager.getCoinCommand();
+        if (template == null || template.isBlank()) {
+            plugin.getLogger().info("未配置 settings.coin-command，跳过怪物币奖励。");
+            return;
+        }
+        Bukkit.dispatchCommand(Bukkit.getConsoleSender(), template
+                .replace("%player%", player.getName())
+                .replace("%amount%", String.valueOf(amount)));
+        plugin.getDataManager().recordCoinEarned(player.getUniqueId(), examId, amount);
+        configManager.send(player, "coin-reward", Map.of("amount", String.valueOf(amount)));
     }
 
     private Location resolveReturnLocation(ExamSession session) {

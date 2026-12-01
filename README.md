@@ -2,6 +2,8 @@
 
 面向 **JDK 21 + Paper 1.21.11** 的 PVE 考核系统插件。开始考核后，玩家需要在限定时间内击杀指定数量与类型的生物；全部击杀即通过，超时、死亡一次、主动终止或中途退出均判定为失败。
 
+版本变更记录见 [CHANGELOG.md](CHANGELOG.md)。
+
 ## 功能特性
 
 - **多考核**：可在配置中定义多个考核（`exam1`、`exam2` …），玩家通过命令选择。
@@ -29,7 +31,11 @@
 - **个人设置**：`/exam settings` 查看与调整个人偏好（目前支持剩余怪物高亮开关），设置持久化在 `data.yml`。
 - **提醒音效与提示**：考核剩余时间到达配置值（默认 60/30/10/5 秒）、暂停剩余时间到达配置值（默认 5 秒）、生命值低于配置阈值（默认 20%/10%）时，播放音效并发送提示。
 - **考核结束展示**：成功通过后玩家不会立即被传送，而是在场地停留 5 秒并释放数枚烟花，再自动传送回出发点；失败 / 超时 / 终止则立即传送离开。
-- **考核日志**：每玩家每考核保留最近 20 次考核记录（时间、结果、用时、挑战、倍率与暂停次数），通过 `/exam log` 查看。
+- **考核日志**：每玩家每考核保留最近 N 次考核记录（时间、结果、用时、挑战、倍率与暂停次数），通过 `/exam log` 查看（容量可配，默认 20）。
+- **模拟考核**（2.0）：`/exam sim start <考核ID> [秒数] [god|nogod]` 随时发起练习场——真实地图、真实怪物与完整考核流程，但时长可自定义（上限 60 分钟）、可选无敌、考核中命令完全解禁；全服并发闸门（默认 4 场）+ 排队保护性能；**零结算**：不写统计 / 排行 / 日志，不发放任何奖励。模拟考核 ID 以 `simulation.id-prefix`（默认 `sim-`）开头的考核为准；无敌基于 CMI `tgod` 定时，会话结束立即清除，杜绝残留。
+- **怪物币奖励**（2.0）：`rewards` / `first-win-rewards` / `challenge-rewards` 各档可配 `coin` 数量，走 `settings.coin-command` 模板（默认 CMI `usermeta increment`）发放，固定数值不乘挑战倍率；累计获得量写入统计，供商城 / 悬浮字展示。
+- **按考核命令白名单**（2.0）：考核文件可配 `allowed-commands`，未配置时回退全局白名单。
+- **排行榜扩容**（2.0）：`settings.leaderboard-size` 可到 50，新增个人名次 / 总通关数等占位符，可直接给悬浮字插件当数据源。
 
 ## 环境要求
 
@@ -66,7 +72,7 @@
 mvn clean package
 ```
 
-产物：`target/ExamOfPVE-1.5.2.jar`，放入服务器 `plugins/` 目录后重启或 `/reload`。
+产物：`target/ExamOfPVE-2.0.0.jar`，放入服务器 `plugins/` 目录后重启或 `/reload`。
 
 > 单元测试：`mvn test`（怪物池权重、区域解析、挑战 reload、时间窗、倍率格式等纯逻辑测试，不依赖服务器运行）。
 
@@ -92,6 +98,9 @@ mvn clean package
 | `/exam list` | 查看可参加的考核（含开放状态） | `examofpve.use`（默认所有人） |
 | `/exam start <id>` | 开始指定考核（按配置扣除金币费用） | `examofpve.use` |
 | `/exam forcestart <id> [玩家]` | 强制指定玩家开始考核（无视时间段与费用限制；缺省玩家则作用于自己） | `examofpve.admin`（默认 OP） |
+| `/exam sim start <id> [秒数] [god\|nogod]` | 开始模拟考核（练习场：零奖励、命令解禁、可选无敌；ID 须以 `sim-` 前缀开头） | `examofpve.use` |
+| `/exam sim queue` | 查看模拟考核排队情况 | `examofpve.use` |
+| `/exam sim duration <秒数>` | 查看秒数经夹取后的实际模拟时长 | `examofpve.use` |
 | `/exam abort` | 终止当前考核（判定失败） | 无需额外权限 |
 | `/exam challenges` | 查看全部挑战、倍率与当前开关状态 | `examofpve.use` |
 | `/exam challenge <id> [on\|off]` | 开启 / 关闭挑战（考核前设置，无参数则切换） | `examofpve.use` |
@@ -261,6 +270,9 @@ settings:
   allowed-commands-during-exam:       # 考核中额外放行的命令（以 / 开头）
     - "/msg"
   voucher-command: "points give %player% %amount%"  # 点券发放命令模板（%player%/%amount%），留空禁用点券奖励
+  coin-command: "cmi usermeta %player% increment monster_coin %amount%"  # 怪物币发放命令模板（2.0），留空禁用 coin 奖励
+  leaderboard-size: 10              # 排行榜容量（10~50，2.0）
+  log-capacity: 20                  # 每玩家每考核日志条数（5~100，2.0）
   list-hide-closed: false             # /exam list 是否隐藏未开放时间的考核
   exam-notifications:                 # 考核开放 / 结束全服公告
     enabled: true                     # 公告总开关
@@ -299,10 +311,13 @@ challenges:                 # 倍率可覆盖，如把禁用护甲调为 6.0
   no-armor: 5.0             # 不允许穿戴护甲
 ```
 
-考核自己的费用、允许挑战与额外奖励写在 `Exams/<id>.yml`：
+挑战自己的费用、允许挑战与额外奖励写在 `Exams/<id>.yml`：
 
 ```yaml
 entry-fee: 100.0        # 参加费用（金币，Vault；0 = 免费）
+world-group: shared     # 可选：世界池分组标记（shared/exam/sim...，2.0，用于重复引用检测）
+allowed-commands:       # 可选：考核级命令白名单（2.0；不写 = 用全局白名单）
+  - "/msg"
 # allowed-challenges:   # 可选：允许携带的挑战（不写 = 允许全部）
 #   - half-health
 challenge-rewards:      # 完成挑战数量的额外奖励（取 完成数 <= N 的最大档位），每档可独立自定义
@@ -310,6 +325,7 @@ challenge-rewards:      # 完成挑战数量的额外奖励（取 完成数 <= N
     money: 1000.0       # 金币
     exp: 0              # 经验
     points: 0           # 点券（走 settings.voucher-command）
+    coin: 5             # 怪物币（走 settings.coin-command，2.0）
     commands: []        # 自定义命令（%player%/%exam%）
   # 5:
   #   points: 3
@@ -319,9 +335,12 @@ challenge-rewards:      # 完成挑战数量的额外奖励（取 完成数 <= N
 first-win-rewards:      # 初次通过该考核的额外奖励
   money: 200.0
   exp: 100
+  coin: 10              # 怪物币（2.0）
   commands:
     - "give %player% netherite_ingot 1"
 ```
+
+> 2.0 说明：`coin`（怪物币）为固定数值，**不乘挑战倍率**；需要倍率的奖励请用 `money` / `exp`。
 
 ## 占位符
 
@@ -340,6 +359,7 @@ first-win-rewards:      # 初次通过该考核的额外奖励
 | `%examofpve_in_exam%` | 是否正在考核（true/false） |
 | `%examofpve_exam_id%` | 当前考核 id（未考核为空） |
 | `%examofpve_multiplier%` | 当前考核最终挑战倍率（未考核为 1） |
+| `%examofpve_current_multiplier%` | 当前玩家已选择挑战的最终倍率（未进入考核也可用） |
 | `%examofpve_selectedchallenges%` | 已选挑战数量 |
 | `%examofpve_selectedchallenges_list%` | 已选挑战 id 列表（逗号分隔） |
 | `%examofpve_challenge_<id>%` | 玩家是否已启用挑战 `<id>`（true/false，如 `%examofpve_challenge_half-health%`；占位符中 `_` 与 `-` 均兼容，如 `%examofpve_challenge_half_health%`） |
@@ -347,6 +367,9 @@ first-win-rewards:      # 初次通过该考核的额外奖励
 | `%examofpve_stats_<id>_wins%` | 某考核成功次数 |
 | `%examofpve_stats_<id>_best%` | 某考核最佳用时（秒） |
 | `%examofpve_stats_<id>_best_fmt%` | 某考核最佳用时（`mm:ss`，无记录为"无"） |
+| `%examofpve_stats_<id>_coin_earned%` | 某考核累计通关获得怪物币（2.0） |
+| `%examofpve_total_wins%` | 全考核总通关数（2.0） |
+| `%examofpve_rank_<id>_pos%` | 玩家在某考核排行榜的当前名次（无成绩为空；2.0） |
 
 **全局**：
 
@@ -356,10 +379,11 @@ first-win-rewards:      # 初次通过该考核的额外奖励
 | `%examofpve_total_playing%` | 所有考核进行中总人数 |
 | `%examofpve_playing_<id>%` | 某考核当前人数 |
 | `%examofpve_open_<id>%` | 某考核是否开放（true/false） |
-| `%examofpve_top_<id>_<rank>_name%` | 某考核排行榜第 rank 名玩家名（rank 1~10） |
+| `%examofpve_top_<id>_<rank>_name%` | 某考核排行榜第 rank 名玩家名（rank 1~`settings.leaderboard-size`） |
 | `%examofpve_top_<id>_<rank>_time%` | 某考核排行榜第 rank 名成绩（秒） |
+| `%examofpve_top_<id>_<rank>_fmt%` | 某考核排行榜第 rank 名成绩（`mm:ss`，2.0） |
 
-例如：`%examofpve_stats_exam1_wins%`、`%examofpve_playing_exam1%`、`%examofpve_top_exam1_1_name%`、`%examofpve_available_exams%`、`%examofpve_challenge_no-armor%`。
+例如：`%examofpve_stats_exam1_wins%`、`%examofpve_playing_exam1%`、`%examofpve_top_exam1_1_name%`、`%examofpve_available_exams%`、`%examofpve_challenge_no-armor%`、`%examofpve_current_multiplier%`。
 
 ## 考核流程与判定
 

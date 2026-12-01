@@ -3,6 +3,8 @@ package com.examofpve.config;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.junit.jupiter.api.Test;
 
+import java.util.List;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -49,5 +51,16 @@ class ChallengeConfigTest {
         ChallengeConfig challenges = new ChallengeConfig();
         challenges.load(config.getConfigurationSection("challenges"));
         assertEquals(3.0, challenges.getMultiplier("no-weapon"), 1e-9);
+    }
+
+    @Test
+    void calculatesCombinedMultiplierForSelectedChallenges() {
+        ChallengeConfig challenges = new ChallengeConfig();
+        assertEquals(1.0, challenges.calculateMultiplier(List.of()), 1e-9);
+        assertEquals(1.4 * 1.7, challenges.calculateMultiplier(
+                List.of("half-health", "double-mobs")), 1e-9);
+        // 旧 ID 也参与计算
+        assertEquals(2.0, challenges.calculateMultiplier(
+                List.of("no-sword-axe")), 1e-9);
     }
 }

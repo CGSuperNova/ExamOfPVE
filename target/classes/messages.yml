@@ -38,10 +38,13 @@ entry-fee-no-economy: "&c经济系统不可用，无法扣除考核费用。"
 command-blocked: "&c考核进行中，不能使用该命令。"
 command-blocked-finishing: "&c考核正在收尾，请稍候再使用命令。"
 challenge-tool-blocked: "&c该道具在挑战中已被禁用。"
+challenge-armor-stripped: "&c本挑战禁止穿戴护甲，装备已退回背包。"
 
 # ---------------- 考核暂停 ----------------
 
 exam-pause-prompt: "&e再按 {clicks} 次 {key} 暂停考核（本场剩余 {left} 次，每次 {seconds} 秒）"
+# 注意：MythicMobs 基于 OnTimer 等非 AI 触发的计时技能在暂停期间可能仍会施放，
+# 此提示为如实告知边界，不代表完全冻结。
 exam-paused: "&e考核已暂停！{seconds} 秒后自动恢复（再按 {key} {clicks} 次可提前恢复）"
 exam-resumed: "&a考核继续！"
 exam-pause-limit: "&c本场暂停次数已用完。"
@@ -116,7 +119,7 @@ setting-name-mob-glow: "剩余怪物高亮"
 
 # ---------------- 排行榜 / 统计 / 人数 ----------------
 
-top-header: "&6考核 &e{exam} &6排行榜（前 10）："
+top-header: "&6考核 &e{exam} &6排行榜："
 top-entry: "&e#{rank} &f{player} &8- &a{time}"
 top-none: "&7考核 &e{exam} &7暂无成绩记录。"
 stats-entry: "&e{player} &7在考核 &e{exam} &7中：参加 &a{plays}&7 次，成功 &a{wins}&7 次，最佳时间 &a{best}&7。"
@@ -139,10 +142,27 @@ exam-log-result-ERROR: "&4异常"
 
 first-win-reward: "&e初次通过奖励已发放！"
 challenge-complete-reward: "&a完成 &e{count} &a个挑战，额外奖励已发放！"
+# 怪物币奖励发放提示，{amount} = 数量
+coin-reward: "&a获得 &e{amount} &a枚怪物币！"
+
+# ---------------- 模拟考核（2.0） ----------------
+
+sim-queued: "&8[&b模拟&8] &7进入排队，当前第 &e{pos} &7位（并发上限 &e{limit}&7）"
+sim-queue-status: "&8[&b模拟&8] &7进行中 &e{running} &7· 排队 &e{waiting}"
+sim-duration: "&8[&b模拟&8] &7请求 &e{raw} &7秒 → 实际 &e{applied} &7秒（上限 3600）"
+sim-duration-invalid: "&8[&b模拟&8] &c时长必须是数字"
+sim-server-full: "&8[&b模拟&8] &c模拟考核名额已满，请稍后再试"
+sim-denied: "&8[&b模拟&8] &c无法开始模拟考核"
+sim-disabled: "&8[&b模拟&8] &c模拟考核功能未启用"
+sim-not-sim: "&8[&b模拟&8] &c该考核不是模拟考核（模拟考核 ID 以 &e{prefix}&c 开头）"
+sim-success: "&8[&b模拟&8] &a模拟考核通过！本场为练习，不计入统计与奖励。"
+sim-usage-1: "&8[&b模拟&8] &7/exam sim start <考核ID> [秒数] [god|nogod]"
+sim-usage-2: "&8[&b模拟&8] &7/exam sim queue &7查看排队"
+sim-usage-3: "&8[&b模拟&8] &7例：&f/exam sim start sim-l1-30m 1800 god"
 
 reload-success: "&a配置已重新加载。"
 
-usage: "&7用法：&f/exam list &8| &f/exam start <id> &8| &f/exam forcestart <id> [玩家] &8| &f/exam abort &8| &f/exam challenges &8| &f/exam challenge <id> [on|off] &8| &f/exam settings [mob-glow] [on|off] &8| &f/exam top <id> &8| &f/exam stats <id> [玩家] &8| &f/exam playing [id] &8| &f/exam log <id> [玩家] &8| &f/exam reload"
+usage: "&7用法：&f/exam list &8| &f/exam start <id> &8| &f/exam forcestart <id> [玩家] &8| &f/exam sim start <id> [秒数] [god|nogod] &8| &f/exam abort &8| &f/exam challenges &8| &f/exam challenge <id> [on|off] &8| &f/exam settings [mob-glow] [on|off] &8| &f/exam top <id> &8| &f/exam stats <id> [玩家] &8| &f/exam playing [id] &8| &f/exam log <id> [玩家] &8| &f/exam reload"
 
 # 考核 BossBar（顶部血条）标题。为兼容性建议少用颜色，占位符：{exam} {kills} {total} {time}
 bossbar-title: "&6{exam}  &f击杀: &a{kills}&f/&a{total}  &7剩余: &e{time}s"

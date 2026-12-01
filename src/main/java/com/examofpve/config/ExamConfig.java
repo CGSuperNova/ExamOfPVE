@@ -35,12 +35,25 @@ public class ExamConfig {
     private final Set<String> allowedChallenges; // null 表示允许全部挑战
     private final Map<Integer, ChallengeRewardConfig> challengeRewards; // 完成挑战数量 -> 完整奖励
     private final RewardConfig firstWinRewards;          // 初次通过额外奖励
+    private final String worldGroup;                     // 世界池分组（shared / exam / sim ...）
+    private final List<String> allowedCommands;          // 考核级命令白名单；null = 用全局白名单
 
     public ExamConfig(String id, String displayName, List<String> worlds, SpawnPoint spawn,
                       int timeLimitSeconds, GameMode gameMode, TimeWindow openWindow,
                       boolean allowBreak, boolean allowPlace, List<MobSpawnConfig> mobs,
                       RewardConfig rewards, double entryFee, Set<String> allowedChallenges,
                       Map<Integer, ChallengeRewardConfig> challengeRewards, RewardConfig firstWinRewards) {
+        this(id, displayName, worlds, spawn, timeLimitSeconds, gameMode, openWindow,
+                allowBreak, allowPlace, mobs, rewards, entryFee, allowedChallenges,
+                challengeRewards, firstWinRewards, null, null);
+    }
+
+    public ExamConfig(String id, String displayName, List<String> worlds, SpawnPoint spawn,
+                      int timeLimitSeconds, GameMode gameMode, TimeWindow openWindow,
+                      boolean allowBreak, boolean allowPlace, List<MobSpawnConfig> mobs,
+                      RewardConfig rewards, double entryFee, Set<String> allowedChallenges,
+                      Map<Integer, ChallengeRewardConfig> challengeRewards, RewardConfig firstWinRewards,
+                      String worldGroup, List<String> allowedCommands) {
         this.id = id;
         this.displayName = displayName;
         this.worlds = new ArrayList<>(worlds);
@@ -56,6 +69,8 @@ public class ExamConfig {
         this.allowedChallenges = allowedChallenges == null ? null : new HashSet<>(allowedChallenges);
         this.challengeRewards = challengeRewards == null ? new HashMap<>() : new HashMap<>(challengeRewards);
         this.firstWinRewards = firstWinRewards;
+        this.worldGroup = worldGroup == null || worldGroup.isBlank() ? "shared" : worldGroup;
+        this.allowedCommands = allowedCommands == null ? null : new ArrayList<>(allowedCommands);
     }
 
     /**
@@ -112,7 +127,9 @@ public class ExamConfig {
                 s.getDouble("entry-fee", 0.0),
                 parseAllowedChallenges(s),
                 parseChallengeRewards(s.getConfigurationSection("challenge-rewards")),
-                RewardConfig.parse(s.getConfigurationSection("first-win-rewards"))
+                RewardConfig.parse(s.getConfigurationSection("first-win-rewards")),
+                s.getString("world-group", "shared"),
+                s.isSet("allowed-commands") ? s.getStringList("allowed-commands") : null
         );
     }
 
@@ -280,6 +297,21 @@ public class ExamConfig {
 
     public RewardConfig getFirstWinRewards() {
         return firstWinRewards;
+    }
+
+    /**
+     * 世界池分组名（默认 shared）。仅用于重复引用检测与运维提示；
+     * 世界挑选始终以本考核自己的 worlds 列表为准。
+     */
+    public String getWorldGroup() {
+        return worldGroup;
+    }
+
+    /**
+     * 考核级命令白名单；null 表示未配置，回退全局 settings.allowed-commands-during-exam。
+     */
+    public List<String> getAllowedCommands() {
+        return allowedCommands;
     }
 
     public record SpawnPoint(double x, double y, double z, float yaw, float pitch) {

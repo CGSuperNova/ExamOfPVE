@@ -13,6 +13,9 @@ import com.examofpve.manager.ExamNotificationService;
 import com.examofpve.manager.WorldManager;
 import com.examofpve.mob.MobSpawner;
 import com.examofpve.placeholderapi.PlaceholderAPIExpansion;
+import com.examofpve.sim.SimCommand;
+import com.examofpve.sim.SimManager;
+import com.examofpve.sim.SimSettings;
 import org.bukkit.Bukkit;
 import org.bukkit.command.PluginCommand;
 import org.bukkit.plugin.java.JavaPlugin;
@@ -30,6 +33,9 @@ public final class ExamOfPVEPlugin extends JavaPlugin {
     private DataManager dataManager;
     private ExamManager examManager;
     private ExamNotificationService notificationService;
+    private SimSettings simSettings;
+    private SimManager simManager;
+    private SimCommand simCommand;
 
     @Override
     public void onEnable() {
@@ -43,6 +49,13 @@ public final class ExamOfPVEPlugin extends JavaPlugin {
         examManager = new ExamManager(this);
         notificationService = new ExamNotificationService(this);
         notificationService.start();
+
+        // 模拟考核（2.0）：依赖 examManager，必须在其之后创建
+        simSettings = new SimSettings();
+        simSettings.reload(configManager.getConfig());
+        simManager = new SimManager(this, simSettings);
+        simManager.startQueueTask();
+        simCommand = new SimCommand(this, simManager, simSettings);
 
         PluginCommand command = getCommand("exam");
         if (command != null) {
@@ -72,6 +85,9 @@ public final class ExamOfPVEPlugin extends JavaPlugin {
     public void onDisable() {
         if (notificationService != null) {
             notificationService.stop();
+        }
+        if (simManager != null) {
+            simManager.shutdown();
         }
         if (examManager != null) {
             examManager.shutdown();
@@ -104,5 +120,17 @@ public final class ExamOfPVEPlugin extends JavaPlugin {
 
     public ExamManager getExamManager() {
         return examManager;
+    }
+
+    public SimSettings getSimSettings() {
+        return simSettings;
+    }
+
+    public SimManager getSimManager() {
+        return simManager;
+    }
+
+    public SimCommand getSimCommand() {
+        return simCommand;
     }
 }

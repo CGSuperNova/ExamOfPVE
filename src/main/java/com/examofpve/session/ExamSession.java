@@ -101,6 +101,12 @@ public class ExamSession {
     // ---- 参加费用（是否实际扣除过，用于加载失败时仅退还已扣费用） ----
     private boolean feePaid = false;
 
+    // ---- 模拟考核标记（2.0：决定命令放行模式与零结算；由 ExamManager.startExam 重载设置） ----
+    /** 是否为模拟考核（无奖励 / 无统计 / 无排行写入）。 */
+    private boolean simulation = false;
+    /** 模拟考核请求时长（秒）；0 表示使用 exam 配置的 time-limit。 */
+    private int simDurationSeconds = 0;
+
     public ExamSession(ExamOfPVEPlugin plugin, Player player, ExamConfig exam, String worldName,
                        Set<String> challenges, double multiplier, int timeLimitSeconds, int totalToKill) {
         this.plugin = plugin;
@@ -767,6 +773,24 @@ public class ExamSession {
 
     public boolean isFeePaid() {
         return feePaid;
+    }
+
+    // ---------------- 模拟考核 ----------------
+
+    public boolean isSimulation() {
+        return simulation;
+    }
+
+    public void setSimulation(boolean simulation) {
+        this.simulation = simulation;
+    }
+
+    public int getSimDurationSeconds() {
+        return simDurationSeconds;
+    }
+
+    public void setSimDurationSeconds(int simDurationSeconds) {
+        this.simDurationSeconds = simDurationSeconds;
     }
 
     private void freezeMobs(boolean freeze) {

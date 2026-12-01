@@ -1,0 +1,180 @@
+# Changelog
+
+All notable changes to this project will be documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+## [2.0.0] - 2026-12-01
+
+### Added
+
+- **模拟考核原生内置**（原 `SIMULATION-source-patch` 升级为原生模块）：
+  - 新增 `com.examofpve.sim` 包（`SimSettings` / `SimManager` / `SimCommand`）；
+  - `/exam sim start <考核ID> [秒数] [god|nogod]`、`/exam sim queue`、`/exam sim duration <秒>`；
+  - 时长运行时覆盖：`startExam` 新增重载，秒数夹取到 `[duration.min-seconds, 3600]` 硬上限；
+  - 全局并发闸门（`simulation.max-concurrent`，默认 4）+ FIFO 排队 + 离线自动出队；
+  - 无敌生命周期绑定 CMI `tgod`，会话结束 / 掉线立即清除，杜绝残留无敌；
+  - 模拟考核零结算：不写入统计 / 排行 / 考核日志，不发放任何奖励（防刷硬约束）；
+  - `simulation.allowed-commands-mode`：`all`（默认，完全解禁命令）/ `whitelist`。
+- **按考核命令白名单**：`Exams/<id>.yml` 新增可选 `allowed-commands`，未配置时回退全局白名单；
+  匹配逻辑抽取为 `CommandMatcher` 工具类并补充单元测试。
+- **怪物币奖励通道（coin）**：`rewards` / `first-win-rewards` / `challenge-rewards` 各档新增
+  可选 `coin` 字段，走全局 `settings.coin-command` 模板（默认 CMI usermeta increment），
+  固定数值不乘挑战倍率；累计获得量写入统计（`stats.<uuid>.<exam>.coin-earned`）。
+- **排行榜容量可配**：`settings.leaderboard-size`（10~50，默认 10）；考核日志条数可配
+  `settings.log-capacity`（5~100，默认 20）。
+- **新增 PlaceholderAPI 变量**：
+  - `%examofpve_top_<id>_<rank>_name/time/fmt%`（rank 支持到 leaderboard-size）；
+  - `%examofpve_rank_<id>_pos%`：玩家在某考核排行榜的当前名次；
+  - `%examofpve_total_wins%`：玩家全考核总通关数；
+  - `%examofpve_stats_<id>_coin_earned%`：累计怪物币获得量。
+- 考核配置新增可选 `world-group` 字段（世界池分组标记）；加载时对多考核共用同一世界的
+  情况输出警告。
+- **no-armor 挑战封堵**：监听 `PlayerArmorChangeEvent`，任何途径穿戴的护甲在事件后立即
+  剥离并退回背包（背包满则掉落原地）；副手槽放入护甲同步拦截。
+
+### Changed
+
+- 版本更新至 2.0.0；`plugin.yml` 软依赖新增 CMI，usage 更新包含 sim。
+- `/exam reload` 现在同步热更新模拟考核设置（`SimSettings.reload`）。
+- 暂停提示明确 MythicMobs OnTimer 类计时技能在暂停期间可能仍会施放（边界如实告知）。
+- `ConfigManager` 新增 `getConfig()` 访问器，供 2.0 模块在 reload 时复用同一份解析结果。
+
+## [1.5.3] - 2026-11-28
+
+### Added
+
+- 新增 PlaceholderAPI 变量 `%examofpve_current_multiplier%`，显示玩家当前已选择挑战的最终倍率；未进入考核时也可用。
+- 新增 `CHANGELOG.md`，按 Keep a Changelog 格式记录版本变更。
+
+### Changed
+
+- 版本更新至 1.5.3。
+
+## [1.5.2] - 2026-11-28
+
+### Fixed
+
+- 修复 Paper 1.21.11 下考核生物高频“移除→重生”循环导致的问题：
+  - 生物模型抽搐、卡在原地无法移动或攻击；
+  - 普通攻击因出生无敌帧无法命中，只有长矛突刺等特殊伤害可命中；
+  - 有装备的生物反复播放装备穿戴音效。
+- 不再把 `EntityRemoveFromWorldEvent` 直接视为永久消失；该事件也会在区块卸载时触发。
+- 生成生物前主动加载其所在区块，避免实体生成后立即被卸载。
+- 改为每秒对账：跳过未加载区块，连续两次确认缺失后才重新生成，避免瞬时误判。
+- 插件关闭时取消生物对账任务。
+
+## [1.5.1] - 2026-11-22
+
+### Added
+
+- 新增 `Exams/` 配置目录，每个考核使用独立的 `Exams/<id>.yml`，文件名即考核 ID。
+- 新增 `mob_pools/` 配置目录，每个怪物池使用独立的 `mob_pools/<id>.yml`，文件名即池名。
+- 新增旧版集中式配置自动迁移：
+  - 自动备份为 `config.yml.legacy-<时间>.bak`；
+  - 把旧 `exams` / `mob-pools` 节拆分到独立文件；
+  - 迁移成功后从 `config.yml` 移除旧节；
+  - 已有新格式文件优先，不覆盖手写配置；
+  - 迁移失败时保留旧节并兼容读取。
+- 新安装自动生成 `Exams/exam1.yml`、`Exams/exam2.yml` 与 `mob_pools/undead.yml` 示例。
+- 新增配置迁移、默认配置文件解析等单元测试。
+
+### Changed
+
+- `config.yml` 现在只保留全局设置、挑战倍率、消息与公告等配置。
+- `/exam reload` 会重新加载 `Exams/` 与 `mob_pools/` 目录。
+- 版本更新至 1.5.1。
+
+### Fixed
+
+- 修复旧配置迁移到新目录时的嵌套配置丢失问题，挑战奖励等嵌套数据会完整保留。
+
+## [1.5.0] - 2026-10-30
+
+### Added
+
+- 新增考核开放/结束全服公告：
+  - 可配置公告总开关；
+  - 公告文案支持 `{exam}`、`{id}`、`{window}` 占位符；
+  - 开放与结束可分别配置音效、音量与音高；
+  - 公告同时输出到服务器控制台。
+- 新增 `no-weapon` 挑战，禁止剑、斧、重锤与所有矛（`*_SPEAR`）。
+- 新增旧挑战 ID `no-sword-axe` 到 `no-weapon` 的配置、权限列表与玩家选择迁移。
+
+### Changed
+
+- 原 `no-sword-axe` 挑战更名为 `no-weapon`，显示名改为“禁用武器（剑/斧/重锤/矛）”。
+- 版本更新至 1.5.0。
+
+### Fixed
+
+- 修复旧挑战 ID 在玩家数据与 `allowed-challenges` 中残留后不生效的问题。
+
+## [1.4.1] - 2026-10-25
+
+### Changed
+
+- 升级构建目标到 Paper 1.21.11。
+- `plugin.yml` 的 `api-version` 更新为 `1.21`。
+- Multiverse-Core 构建依赖更新到 5.8.1。
+- MythicMobs 构建依赖更新到 5.13.0。
+- PlaceholderAPI 构建依赖更新到 2.12.3。
+- 更新 README 环境要求、依赖说明与兼容性验证记录。
+
+### Fixed
+
+- 修复 `paper-api` 版本在 `pom.xml` 中硬编码、未跟随 `paper.version` 属性的问题。
+- 完成 Paper 1.21.11 实机启动、软依赖缺失启动与命令冒烟验证。
+
+## [1.4.0] - 2026-10-24
+
+### Added
+
+- 新增区域随机生成：
+  - 支持字符串 `region: "x1,z1,x2,z2"` 与映射配置；
+  - 生成点不会位于方块内部；
+  - 同一区域点位保持至少 2 格间距，区域位置不足时放宽间距；
+  - 支持可选 Y 范围与自动寻找固体地面；
+  - 生物消失后优先在原安全位置重生。
+- 新增剩余怪物高亮：
+  - 剩余目标数不超过总数 20% 时给予存活怪物发光效果；
+  - 尚未生成的目标在生成时同步发光；
+  - 支持玩家个人开关。
+- 新增个人设置命令 `/exam settings`，支持查看与切换 `mob-glow`，设置持久化到 `data.yml`。
+- 新增考核暂停次数记录：
+  - 最终结算消息附带暂停次数；
+  - `/exam log` 的考核记录显示暂停次数。
+- 新增区域解析与相关配置单元测试。
+
+### Changed
+
+- 区域点位与固定点位可混合使用。
+- 版本更新至 1.4.0。
+
+## [1.3.1] - 2026-10-24
+
+### Added
+
+- 新增命名怪物池与点位内联怪物池；每个生成点可独立随机抽取生物。
+- 新增 JUnit 单元测试与 Maven Surefire 配置。
+- 新增考核收尾状态保护，避免结束流程重复执行或在收尾窗口破坏地图。
+
+### Changed
+
+- 命令白名单改为按命令标签精确匹配，避免 `/msg` 放行 `/msgfoo`。
+- 完善世界保护覆盖范围，考核结束后恢复更多类型的方块变更。
+- 版本更新至 1.3.1。
+
+### Fixed
+
+- 修复考核重复结束、收尾窗口内方块保护失效与并发状态问题。
+- 修复挑战倍率在 `/exam reload` 后残留旧值的问题。
+- 修复浮点倍率显示尾数（如 `2.3799999999999994`）的问题。
+- 修复暂停/退出/死亡场景下部分状态未正确清理的问题。
+
+---
+
+> 更早版本未保留逐项变更记录；从 1.3.1 起按 Keep a Changelog 格式维护。

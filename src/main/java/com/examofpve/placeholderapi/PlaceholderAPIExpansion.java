@@ -22,6 +22,7 @@ import java.util.regex.Pattern;
  *   in_exam                  是否正在考核（true/false）
  *   exam_id                  当前考核 id
  *   multiplier               当前考核最终挑战倍率（未考核时为 1）
+ *   current_multiplier       当前玩家已选择挑战的最终倍率（未考核也可用）
  *   selectedchallenges       已选挑战数量
  *   selectedchallenges_list  已选挑战 id 列表（逗号分隔）
  *   challenge_&lt;id&gt;           玩家是否已启用挑战 &lt;id&gt;（true/false）
@@ -41,8 +42,15 @@ import java.util.regex.Pattern;
  */
 public class PlaceholderAPIExpansion extends PlaceholderExpansion {
 
+    /**
+     * 排行榜变量：top_&lt;id&gt;_&lt;rank&gt;_&lt;field&gt;。
+     * 2.0 起容量可配（settings.leaderboard-size，最多 50），rank 支持两位数。
+     */
     private static final Pattern TOP_PATTERN =
-            Pattern.compile("top_(.+)_([1-9]|10)_(name|time)");
+            Pattern.compile("top_(.+)_([1-9][0-9]?)_(name|time|fmt)");
+    /** 个人名次变量：rank_&lt;id&gt;_pos（2.0，悬浮字"你的排名"用）。 */
+    private static final Pattern RANK_PATTERN =
+            Pattern.compile("rank_(.+)_pos");
 
     private final ExamOfPVEPlugin plugin;
 
@@ -93,11 +101,20 @@ public class PlaceholderAPIExpansion extends PlaceholderExpansion {
                     return session != null
                             ? ExamManager.formatMultiplier(session.getMultiplier()) : "1";
                 }
+                case "current_multiplier" -> {
+                    return ExamManager.formatMultiplier(plugin.getConfigManager()
+                            .getChallengeConfig()
+                            .calculateMultiplier(dm.getSelectedChallenges(player.getUniqueId())));
+                }
                 case "selectedchallenges" -> {
                     return String.valueOf(dm.getSelectedChallenges(player.getUniqueId()).size());
                 }
                 case "selectedchallenges_list" -> {
                     return String.join(", ", dm.getSelectedChallenges(player.getUniqueId()));
+                }
+                case "total_wins" -> {
+                    // 全考核总通关数（2.0，悬浮字总进度用）
+                    return String.valueOf(dm.getTotalWins(player.getUniqueId()));
                 }
                 default -> {
                     // 继续向下处理 challenge_* / stats_*
@@ -129,6 +146,11 @@ public class PlaceholderAPIExpansion extends PlaceholderExpansion {
                 if (rest.endsWith("_best")) {
                     String id = rest.substring(0, rest.length() - "_best".length());
                     return String.valueOf(dm.getStats(player.getUniqueId(), id).bestTime);
+                }
+                if (rest.endsWith("_coin_earned")) {
+                    // 累计通关获得怪物币（2.0）
+                    String id = rest.substring(0, rest.length() - "_coin_earned".length());
+                    return String.valueOf(dm.getStats(player.getUniqueId(), id).coinEarned);
                 }
             }
         }
@@ -167,7 +189,24 @@ public class PlaceholderAPIExpansion extends PlaceholderExpansion {
                 return "";
             }
             DataManager.LeaderboardEntry entry = lb.get(rank - 1);
-            return "name".equals(field) ? entry.name() : String.valueOf(entry.timeSeconds());
+            return switch (field) {
+                case "name" -> entry.name();
+                case "fmt" -> entry.timeSeconds() > 0 ? formatTime(entry.timeSeconds()) : "";
+                default -> String.valueOf(entry.timeSeconds());
+            };
+        }
+        // 个人名次：rank_<id>_pos（悬浮字"你的排名"；无成绩返回空）
+        Matcher rankMatcher = RANK_PATTERN.matcher(p);
+        if (rankMatcher.matches() && player != null) {
+            String examId = rankMatcher.group(1);
+            List<DataManager.LeaderboardEntry> lb = dm.getLeaderboard(examId);
+            String uuid = player.getUniqueId().toString();
+            for (int i = 0; i < lb.size(); i++) {
+                if (uuid.equals(lb.get(i).uuid())) {
+                    return String.valueOf(i + 1);
+                }
+            }
+            return "";
         }
         return "";
     }

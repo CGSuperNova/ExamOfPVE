@@ -83,6 +83,20 @@ public class ChallengeConfig {
         return canonical == null ? 1.0 : multipliers.getOrDefault(canonical, 1.0);
     }
 
+    /**
+     * 计算一组已选择挑战的最终倍率（多个挑战相乘）。
+     * 空集合或未知 ID 按 1.0 处理。
+     */
+    public double calculateMultiplier(Iterable<String> ids) {
+        double result = 1.0;
+        if (ids != null) {
+            for (String id : ids) {
+                result *= getMultiplier(id);
+            }
+        }
+        return result;
+    }
+
     public Map<String, Double> getMultipliers() {
         return multipliers;
     }

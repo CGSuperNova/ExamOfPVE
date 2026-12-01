@@ -3,6 +3,8 @@ package com.examofpve.listener;
 import com.examofpve.ExamOfPVEPlugin;
 import com.examofpve.manager.ExamManager;
 import com.examofpve.session.ExamSession;
+import com.examofpve.sim.SimSettings;
+import com.examofpve.util.CommandMatcher;
 import org.bukkit.Location;
 import org.bukkit.Sound;
 import org.bukkit.entity.Player;
@@ -197,6 +199,12 @@ public class PlayerListener implements Listener {
 
     /**
      * 考核中禁止输入命令（终止命令与配置的白名单命令除外）。
+     *
+     * <p>2.0 变更：</p>
+     * <ul>
+     *   <li>模拟考核按 simulation.allowed-commands-mode 放行（默认 all = 完全解禁）；</li>
+     *   <li>白名单优先使用考核级 allowed-commands，未配置时回退全局白名单。</li>
+     * </ul>
      */
     @EventHandler(priority = EventPriority.LOWEST)
     public void onCommand(PlayerCommandPreprocessEvent event) {
@@ -212,39 +220,27 @@ public class PlayerListener implements Listener {
             return;
         }
 
+        // 模拟考核：按配置模式放行（默认完全解禁；配置层做不到按考核区分，
+        // 故在此按会话标记处理）。收尾窗口的保护不受影响（上面已先行拦截）。
+        if (session.isSimulation()
+                && plugin.getSimSettings() != null
+                && plugin.getSimSettings().getCommandsMode() == SimSettings.CommandsMode.ALL) {
+            return;
+        }
+
         String message = event.getMessage().trim().toLowerCase(Locale.ROOT);
         if (isAbortCommand(message) || isSettingsCommand(message)) {
             return;
         }
-        if (isAllowedCommand(message)) {
+        List<String> whitelist = session.getExam().getAllowedCommands() != null
+                ? session.getExam().getAllowedCommands()
+                : plugin.getConfigManager().getAllowedCommandsDuringExam();
+        if (CommandMatcher.matches(message, whitelist)) {
             return;
         }
 
         event.setCancelled(true);
         plugin.getConfigManager().send(player, "command-blocked");
-    }
-
-    /**
-     * 白名单命令按“命令标签”精确匹配，避免配置 "/msg" 时放行 "/msgfoo"。
-     * 白名单项也可以带参数（如 "/msg hello"），此时按完整前缀匹配。
-     */
-    private boolean isAllowedCommand(String message) {
-        String text = message.trim();
-        String label = text.split("\\s+", 2)[0];
-        for (String allowed : plugin.getConfigManager().getAllowedCommandsDuringExam()) {
-            if (allowed == null || allowed.isBlank()) {
-                continue;
-            }
-            String entry = allowed.trim().toLowerCase(Locale.ROOT);
-            if (entry.equals(label)) {
-                return true;
-            }
-            if (entry.indexOf(' ') >= 0
-                    && (text.equals(entry) || text.startsWith(entry + " "))) {
-                return true;
-            }
-        }
-        return false;
     }
 
     private boolean isAbortCommand(String message) {

@@ -29,7 +29,7 @@ import java.util.UUID;
 public class ExamCommand implements CommandExecutor, TabCompleter {
 
     private static final List<String> SUBCOMMANDS = List.of(
-            "list", "start", "forcestart", "abort", "reload", "challenges", "challenge",
+            "list", "start", "forcestart", "sim", "abort", "reload", "challenges", "challenge",
             "settings", "top", "stats", "playing", "log");
 
     private final ExamOfPVEPlugin plugin;
@@ -50,6 +50,13 @@ public class ExamCommand implements CommandExecutor, TabCompleter {
             case "list" -> list(sender);
             case "start" -> start(sender, args);
             case "forcestart" -> forcestart(sender, args);
+            case "sim" -> {
+                if (plugin.getSimCommand() == null) {
+                    cfg.send(sender, "sim-disabled");
+                    return true;
+                }
+                plugin.getSimCommand().handle(sender, java.util.Arrays.copyOfRange(args, 1, args.length));
+            }
             case "abort", "cancel", "stop", "quit" -> abort(sender);
             case "reload" -> reload(sender);
             case "challenges" -> challenges(sender);
@@ -173,6 +180,10 @@ public class ExamCommand implements CommandExecutor, TabCompleter {
         }
         cfg.reload();
         plugin.getDataManager().reload();
+        // 模拟考核设置随全局配置一起热更新
+        if (plugin.getSimSettings() != null) {
+            plugin.getSimSettings().reload(cfg.getConfig());
+        }
         cfg.send(sender, "reload-success");
     }
 
@@ -470,6 +481,10 @@ public class ExamCommand implements CommandExecutor, TabCompleter {
             return filter(SUBCOMMANDS, args[0]);
         }
         String sub = args[0].toLowerCase(Locale.ROOT);
+        if (sub.equals("sim") && plugin.getSimCommand() != null && args.length >= 2) {
+            return plugin.getSimCommand().onTabComplete(sender,
+                    java.util.Arrays.copyOfRange(args, 1, args.length));
+        }
         if (args.length == 2) {
             if (sub.equals("start") || sub.equals("forcestart") || sub.equals("top")
                     || sub.equals("stats") || sub.equals("playing") || sub.equals("log")) {
