@@ -7,6 +7,35 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.0.1] - 2026-12-03
+
+### Fixed
+
+- **旧版配置兼容**：`settings.pause-double-click-ms`（旧键）带引号的数字写法
+  （如 `"700"`）此前被 `getLong` 静默回退为默认值；现已显式解析数字字符串
+  （`ConfigManager.compatLong`），新旧键兼容行为抽为
+  `resolvePauseClickWindowMs` 并纳入单测覆盖。
+
+### Added
+
+- **旧版配置自动兼容回归测试**（`LegacyConfigCompatibilityTest`，9 个用例）：
+  夹具取自 v1.5.2 发布提交（`git show 3f2e82d`）原样提取，覆盖：
+  - 旧 config.yml（无任何 2.0 键）→ simulation / coin-command /
+    leaderboard-size / log-capacity 全部走内置默认值；
+  - 旧 Exams/*.yml（无 world-group / allowed-commands / coin）→ 正常解析并
+    补默认值（world-group=shared、怪物币=0、命令白名单回退全局）；
+  - 更早期的纯数字挑战奖励写法（`challenge-rewards: {3: 2}`）→ 解释为点券；
+  - 旧 messages.yml 缺少 sim-* / coin-reward 文案 → 运行时自动使用内置默认文案
+    （setDefaults 兜底），旧文件自定义内容不受影响；
+  - 旧 data.yml（无 coin-earned）→ 新字段补 0、旧字段原样保留，零迁移；
+  - 旧版集中式 config.yml（exams/mob-pools 内联）→ 迁移拆分后可直接被 2.0 解析链消费。
+
+### Notes
+
+- **升级到 2.0.1 无需任何手动配置迁移**：旧版数据目录（config.yml、
+  messages.yml、Exams/、mob_pools/、data.yml）原样保留即可，
+  首次启动自动补齐缺失行为；新增配置项均为可选（有默认值）。
+
 ## [2.0.0] - 2026-12-01
 
 ### Added

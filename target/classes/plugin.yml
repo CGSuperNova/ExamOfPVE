@@ -1,5 +1,5 @@
 name: ExamOfPVE
-version: 2.0.0
+version: 2.0.1
 main: com.examofpve.ExamOfPVEPlugin
 api-version: '1.21'
 authors: [ExamOfPVE]

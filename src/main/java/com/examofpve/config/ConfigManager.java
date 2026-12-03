@@ -141,8 +141,8 @@ public class ConfigManager {
         pauseDurationSeconds = Math.max(1, config.getInt("settings.pause-duration-seconds", 60));
         maxPauses = Math.max(0, config.getInt("settings.max-pauses", 2));
         // 兼容旧配置键 pause-double-click-ms，新键 pause-click-window-ms 优先
-        pauseDoubleClickMs = Math.max(200, config.getLong("settings.pause-click-window-ms",
-                config.getLong("settings.pause-double-click-ms", 700)));
+        // （2.0.1：显式数字解析，兼容旧配置中带引号的数字写法）
+        pauseDoubleClickMs = resolvePauseClickWindowMs(config);
         timeWarningAt = parseSortedIntList(config, "settings.time-warning-at",
                 List.of(60, 30, 10, 5), Integer.MAX_VALUE);
         pauseWarningAt = Math.max(1, config.getInt("settings.pause-warning-at", 5));
@@ -354,6 +354,35 @@ public class ConfigManager {
                     + "，已回退为 " + fallback.name());
             return fallback;
         }
+    }
+
+    /**
+     * 解析暂停连按判定窗口（2.0.1 抽为静态方法以便对旧配置做兼容性单测）。
+     * 新键 pause-click-window-ms 优先，缺省时回退旧键 pause-double-click-ms。
+     * 数值显式解析（Number 或数字字符串均可），兼容旧配置带引号的写法。
+     */
+    static long resolvePauseClickWindowMs(FileConfiguration config) {
+        return Math.max(200, compatLong(config, "settings.pause-click-window-ms",
+                compatLong(config, "settings.pause-double-click-ms", 700)));
+    }
+
+    /**
+     * 宽松读取 long：支持数字与数字字符串（getLong 不会转换字符串值，旧配置
+     * 中带引号的 "700" 会被静默回退为默认值，2.0.1 修复）。
+     */
+    static long compatLong(FileConfiguration config, String path, long def) {
+        Object value = config.get(path);
+        if (value instanceof Number number) {
+            return number.longValue();
+        }
+        if (value instanceof String text) {
+            try {
+                return Long.parseLong(text.trim());
+            } catch (NumberFormatException ignored) {
+                // 非数字字符串走默认值
+            }
+        }
+        return def;
     }
 
     public ExamConfig getExam(String id) {

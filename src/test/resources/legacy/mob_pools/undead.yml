@@ -1,0 +1,26 @@
+# ================================================================
+#  怪物池 undead（文件名即池名）
+#  考核中通过 pool: "undead" 引用
+#
+#  格式：
+#    mobs:
+#      - type: ZOMBIE
+#        weight: 3
+#      - mythicmob: "SkeletonKing"
+#        weight: 1
+#
+#  也支持字符串简写：
+#    mobs:
+#      - "SPIDER"
+#      - "mythic:ZombieLord"
+# ================================================================
+
+mobs:
+  - type: ZOMBIE
+    weight: 3
+  - type: SKELETON
+    weight: 2
+    name: "&7骷髅射手"       # 可选：该条目生成时的显示名称
+  # MythicMobs 生物条目（需安装 MythicMobs，且名称存在）：
+  # - mythicmob: "SkeletonKing"
+  #   weight: 1

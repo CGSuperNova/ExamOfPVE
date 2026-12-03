@@ -1,0 +1,98 @@
+# ================================================================
+#  ExamOfPVE 主配置文件
+#  修改后请执行 /exam reload 重新加载（挑战倍率、提醒、暂停等全局设置会更新）
+#
+#  考核配置：Exams/<考核ID>.yml      每个文件一个考核
+#  怪物池：  mob_pools/<池名>.yml    每个文件一个怪物池
+#  旧版 config.yml 中的 exams / mob-pools 会在启动/重载时自动拆分并备份。
+# ================================================================
+
+# 是否输出调试日志
+debug: false
+
+# 全局设置
+settings:
+  # 考核中额外允许执行的命令（忽略大小写，按命令标签精确匹配）。
+  # 例如 "/msg" 只放行 /msg 本身及其参数，不会放行 /msgfoo；
+  # 也可以写 "/msg hello" 按完整前缀匹配。
+  # 考核终止命令 /exam abort 会自动放行，无需在此填写。
+  # 例如允许玩家在考核中私聊：
+  # allowed-commands-during-exam:
+  #   - "/msg"
+  #   - "/tell"
+  allowed-commands-during-exam: []
+
+  # 点券发放命令模板（%player% = 玩家名，%amount% = 点券数）。
+  # 用于"同时完成多个挑战"的点券奖励。留空则禁用点券奖励。
+  voucher-command: "points give %player% %amount%"
+
+  # /exam list 中是否隐藏未到开放时间的考核
+  # （false = 全部显示，未开放的标注"未开放"；true = 不显示未开放的考核）
+  list-hide-closed: false
+
+  # 考核开放 / 结束开放的全服公告。
+  # 公告内容在 messages.yml 的 exam-notification-open / exam-notification-close 中自定义，
+  # 支持占位符 {exam}（显示名）、{id}（考核 ID）、{window}（开放时段）。
+  exam-notifications:
+    enabled: true
+    # 音效名称使用 Bukkit Sound 枚举名；留空表示该事件不播放音效。
+    sound:
+      enabled: true
+      open: "BLOCK_NOTE_BLOCK_PLING"
+      close: "BLOCK_NOTE_BLOCK_BASS"
+      volume: 1.0
+      pitch: 1.0
+
+  # 虚空传送：考核中的玩家 Y 坐标低于该值（1.21.11 虚空在 -64 以下）时，
+  # 立即传送回考核出生点。
+  void-teleport-y: -64.0
+
+  # 考核暂停：连按指定按键 N 次触发暂停 / 取消暂停（按 1 次仅提示，N 次内完成则暂停）。
+  # 注意：R/C/X/Z/V 等键位服务器端无法检测（原版协议不产生任何事件），
+  # 因此改为"三击"（默认 pause-clicks-required: 3）来避免玩家游玩中误触。
+  # 请勿设置为 Shift+F（该组合键被服务器用作打开菜单）。
+  pause-enabled: true
+  pause-key: "SNEAK"            # SNEAK(潜行/Shift，默认) / SPRINT(疾跑键) / SWAP(换手键/F)
+  pause-clicks-required: 3      # 触发暂停所需连按次数（3 = 三击；2 = 双击）
+  pause-click-window-ms: 700    # 连按判定窗口（毫秒，自第一次按下起算；旧配置键 pause-double-click-ms 仍兼容）
+  pause-duration-seconds: 60    # 每次暂停时长（秒）
+  max-pauses: 2                 # 每场考核最多暂停次数
+
+  # 考核剩余时间提醒（秒）：剩余时间到达这些值时播放音效并发送提示
+  time-warning-at: [60, 30, 10, 5]
+
+  # 暂停剩余时间提醒（秒）：暂停剩余时间到达该值时播放音效并发送提示
+  pause-warning-at: 5
+
+  # 低血量提醒（最大生命百分比）：考核中生命值低于这些值时播放音效并发送提示
+  low-health-warning-at: [20, 10]
+
+  # 考核预备阶段（秒）：玩家传送至考核地图后先有准备时间，期间无法移动、
+  # 怪物不会生成，倒计时结束才正式开始考核（计时与刷怪均从结束后起算）。0 = 关闭。
+  prep-time-seconds: 5
+
+# ----------------------------------------------------------------
+#  挑战类型与奖励倍率（全局）
+#  玩家可在考核前通过 /exam challenge <id> on|off 开启，多个挑战的
+#  倍率相乘叠加（如两个 x1.2 叠加为 x1.44），并乘到金币与经验奖励上。
+# ----------------------------------------------------------------
+challenges:
+  half-health: 1.4            # 生命值减半
+  double-mobs: 1.7            # 怪物数量x2
+  no-natural-regen: 1.7       # 禁止自然回血
+  no-regen: 3.2               # 禁止任意形式回血（金苹果/药水等也不可）
+  no-vanilla-tools: 1.5       # 禁用原版辅助道具（不死图腾/末影珍珠/鞘翅+烟花/药水）
+  half-time: 2.0              # 考核限定时间减半
+  no-weapon: 2.0              # 不允许使用剑、斧、重锤和矛
+  no-armor: 5.0               # 不允许穿戴护甲
+
+# ----------------------------------------------------------------
+#  考核与怪物池已拆分到独立文件：
+#    Exams/exam1.yml        -> 考核 ID 为 exam1
+#    Exams/exam2.yml        -> 考核 ID 为 exam2
+#    mob_pools/undead.yml   -> 怪物池 ID 为 undead
+#
+#  在考核文件中通过 pool: "undead" 引用怪物池。
+#  旧版 config.yml 中的 exams / mob-pools 会自动迁移；原文件会备份为
+#  config.yml.legacy-<时间>.bak。
+# ----------------------------------------------------------------
