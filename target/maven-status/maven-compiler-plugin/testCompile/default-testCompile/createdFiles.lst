@@ -5,6 +5,7 @@ com\examofpve\config\DefaultConfigFilesTest.class
 com\examofpve\listener\ChallengeListenerTest.class
 com\examofpve\shop\ShopPurchaseTest.class
 com\examofpve\config\MobPoolTest.class
+com\examofpve\shop\ShopPurchaseTest$1.class
 com\examofpve\config\MobRegionTest.class
 com\examofpve\config\LegacyConfigCompatibilityTest.class
 com\examofpve\util\CommandMatcherTest.class

@@ -50,6 +50,45 @@ class ShopPurchaseTest {
     }
 
     @Test
+    void parsesMaterialDeliveryModes() {
+        // material 直发：无 commands 也有效
+        MemoryConfiguration matOnly = new MemoryConfiguration();
+        matOnly.set("price", 20);
+        matOnly.set("material", "NETHERITE_INGOT");
+        ShopItemConfig direct = ShopItemConfig.parse("direct", matOnly);
+        assertNotNull(direct, "material 非 AIR 且无 commands 也应有效");
+        assertEquals(org.bukkit.Material.NETHERITE_INGOT, direct.getMaterial());
+
+        // material 填 AIR + commands：特殊物品模式
+        MemoryConfiguration special = new MemoryConfiguration();
+        special.set("price", 500);
+        special.set("material", "air");
+        special.set("commands", List.of("mythicmobs items give %player% sword %amount%"));
+        ShopItemConfig air = ShopItemConfig.parse("special", special);
+        assertNotNull(air);
+        assertNull(air.getMaterial(), "AIR 应视为纯命令发货");
+        assertEquals(1, air.getCommands().size(), "commands 应保留待执行");
+
+        // material 省略 + commands：同样合法
+        MemoryConfiguration noMat = new MemoryConfiguration();
+        noMat.set("price", 100);
+        noMat.set("commands", List.of("give %player% diamond 1"));
+        assertNotNull(ShopItemConfig.parse("nomat", noMat));
+
+        // material 省略 + 无 commands：无效
+        assertNull(ShopItemConfig.parse("empty", new MemoryConfiguration() {{
+            set("price", 10);
+        }}));
+
+        // material 小写自动转大写识别
+        MemoryConfiguration lower = new MemoryConfiguration();
+        lower.set("price", 5);
+        lower.set("material", "diamond");
+        assertEquals(org.bukkit.Material.DIAMOND,
+                ShopItemConfig.parse("lower", lower).getMaterial());
+    }
+
+    @Test
     void computeTotalIsUnitPriceTimesAmount() {
         assertEquals(60, ShopPurchase.computeTotal(20, 3));
         assertEquals(0, ShopPurchase.computeTotal(0, 5));

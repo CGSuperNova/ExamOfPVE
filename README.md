@@ -348,23 +348,32 @@ first-win-rewards:      # 初次通过该考核的额外奖励
 
 > 2.0 说明：`coin`（怪物币）为固定数值，**不乘挑战倍率**；需要倍率的奖励请用 `money` / `exp`。
 
-### 商城商品（shop.yml，2.1）
+### 商城商品（shop.yml，2.3）
 
-怪物币消费入口，购买全流程（价格校验 → 余额检查 → 扣款 → 发货 → 提示）在本插件内完成，**不依赖 CMI 或其他经济插件**：
+怪物币消费入口，购买全流程（价格校验 → 余额检查 → 扣款 → 发货 → 提示）在本插件内完成，**不依赖 CMI 或其他经济插件**。支持原版物品与任意插件的特殊物品：
 
 ```yaml
 items:
-  netherite_ingot:
-    display-name: "下界合金锭"
-    price: 20            # 单价（怪物币）；总价 = price × 数量，由服务端计算
-    min-amount: 1        # 单次最少数量
-    max-amount: 64       # 单次最多数量
-    buy-limit:           # 可选：周期购买上限（2.2）；不配 = 无上限
-      amount: 64         # 每个周期最多可购总量
-      period: weekly     # daily / weekly / monthly / total（默认 weekly）
-    commands:            # 发货命令（控制台执行；%player% / %amount% / %total%）
-      - "give %player% netherite_ingot %amount%"
+  netherite_ingot:                 # 商品注册名称（购买命令用）
+    material: NETHERITE_INGOT      # 购买的物品；原版材质直发（大小写不敏感）
+    price: 20                      # 单价（怪物币）；总价 = price × 数量，由服务端计算
+    min-amount: 1                  # 可选：单次最少数量（默认 1）
+    max-amount: 64                 # 可选：单次最多数量（默认 64）
+    buy-limit:                     # 可选：周期购买上限（2.2）；不配 = 无上限
+      amount: 64                   # 每个周期最多可购总量
+      period: weekly               # daily / weekly / monthly / total（默认 weekly）
+    commands:                      # 可选：发货命令（控制台执行，支持多条；
+      - "give %player% netherite_ingot %amount%"   #  %player% / %amount% / %total%）
+
+  mythic_sword:                    # 特殊物品：material 填 AIR（或省略），
+    material: AIR                  # 由 commands 发放任意插件物品
+    price: 500
+    max-amount: 1
+    commands:
+      - "mythicmobs items give %player% mythic_sword %amount%"
 ```
+
+**发货规则（2.3）**：配了 `commands` 就由控制台逐条执行（可发 MythicMobs / ItemsAdder 等任意插件物品）；没配且 `material` 非 AIR 时，插件直接把 `material × 数量` 放进背包（按材质最大堆叠分批，背包满掉落原地）。有效性要求 `commands` 与可直发的 `material` 至少配一个；仅旧版 `commands` 写法的商品照常工作。reload 时会对识别不了的 `material` 打日志警告。
 
 **周期购买上限（2.2）**：按服务器本地时区在自然边界自动重置（每天 00:00 / 每周一 00:00 / 每月 1 日 00:00；`total` 永不重置）。购买时校验当前周期剩余可购数（上限 − 本期已购），超限阻止购买并提示上限、已购、剩余与重置时间；已购统计存于 data.yml `shop-purchases.<uuid>.<itemId>.<periodId>`，购买成功即累计（发货之前，即使发货命令异常也不会绕过限额），周期切换后旧周期键自动清理。
 

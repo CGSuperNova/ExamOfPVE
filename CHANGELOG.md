@@ -7,6 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.3.0] - 2026-12-03
+
+### Changed
+
+- **商城商品配置支持任意特殊物品**（`shop.yml` 结构升级）：
+  - 商品节点新增 `material` 字段（购买的物品）：原版物品填材质名
+    （如 `NETHERITE_INGOT`，大小写不敏感），插件直接把
+    `material × 数量` 发放进背包（按材质最大堆叠分批，背包满掉落原地），
+    无需再写 `give` 命令；特殊物品（MythicMobs / ItemsAdder 等）填
+    `AIR` 或省略，由 `commands` 发货；
+  - `commands` 保持控制台逐条执行（支持多条，`%player%/%amount%/%total%`），
+    配置了 commands 时优先按命令发货；
+  - 商品有效性规则放宽：`commands` 与可直发的 `material` 至少配一个
+    （都缺才判无效）；reload 时对识别不了的 `material` 提前打日志警告；
+  - 兼容旧写法：仅 `commands` 的旧商品配置不变仍可用。
+- 新增 `ShopItemConfig.getMaterial()`；`ShopPurchaseTest` 增至 14 用例
+  （材质直发 / AIR+命令 / 省略 material / 无效组合 / 小写材质名）。
+
 ## [2.2.0] - 2026-12-03
 
 ### Added

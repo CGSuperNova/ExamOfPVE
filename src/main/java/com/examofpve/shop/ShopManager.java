@@ -2,8 +2,10 @@ package com.examofpve.shop;
 
 import com.examofpve.ExamOfPVEPlugin;
 import org.bukkit.Bukkit;
+import org.bukkit.Material;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.Player;
+import org.bukkit.inventory.ItemStack;
 
 import java.io.File;
 import java.util.ArrayList;
@@ -46,11 +48,20 @@ public class ShopManager {
         var section = yml.getConfigurationSection("items");
         if (section != null) {
             for (String id : section.getKeys(false)) {
-                ShopItemConfig item = ShopItemConfig.parse(id, section.getConfigurationSection(id));
+                var node = section.getConfigurationSection(id);
+                // material 拼写检查（2.3）：填了但识别不了时提前提示，避免静默退化为纯命令发货
+                String rawMat = node == null ? null : node.getString("material");
+                if (rawMat != null && !rawMat.isBlank() && !rawMat.trim().equalsIgnoreCase("air")
+                        && org.bukkit.Material.matchMaterial(rawMat.trim()) == null) {
+                    plugin.getLogger().warning("商城商品 " + id + " 的 material 无法识别："
+                            + rawMat + "（将只按 commands 发货）。");
+                }
+                ShopItemConfig item = ShopItemConfig.parse(id, node);
                 if (item != null) {
                     items.put(id.toLowerCase(Locale.ROOT), item);
                 } else {
-                    plugin.getLogger().warning("商城商品 " + id + " 配置无效（需要 price 与非空 commands），已跳过。");
+                    plugin.getLogger().warning("商城商品 " + id + " 配置无效"
+                            + "（需要有效 price，且 commands 与可直发的 material 至少配一个），已跳过。");
                 }
             }
         }
@@ -135,13 +146,18 @@ public class ShopManager {
             plugin.getDataManager().recordPurchase(player.getUniqueId(), item.getId(), periodId, check.amount());
         }
 
-        // ③ 发货：控制台执行命令，占位符 %player% / %amount% / %total%
-        for (String command : item.getCommands()) {
-            String cmd = command
-                    .replace("%player%", player.getName())
-                    .replace("%amount%", String.valueOf(check.amount()))
-                    .replace("%total%", String.valueOf(check.total()));
-            Bukkit.dispatchCommand(Bukkit.getConsoleSender(), cmd);
+        // ③ 发货：commands 优先（支持任意插件的特殊物品），否则按 material 直发原版物品
+        if (!item.getCommands().isEmpty()) {
+            // 控制台逐条执行，占位符 %player% / %amount% / %total%
+            for (String command : item.getCommands()) {
+                String cmd = command
+                        .replace("%player%", player.getName())
+                        .replace("%amount%", String.valueOf(check.amount()))
+                        .replace("%total%", String.valueOf(check.total()));
+                Bukkit.dispatchCommand(Bukkit.getConsoleSender(), cmd);
+            }
+        } else if (item.getMaterial() != null) {
+            giveMaterial(player, item.getMaterial(), check.amount());
         }
 
         // ④ 成功提示（含本期剩余可购数量：无上限显示"无限"）
@@ -158,7 +174,7 @@ public class ShopManager {
 
     /**
      * 玩家某商品当前周期的剩余可购数量（2.2，供 PAPI 变量查询）。
-     * 无上限返回 -1；商品不存在返回 Integer.MIN_VALUE（调用方可判空处理）。
+     * 无上限返回 -1；商品不存在返回 Long.MIN_VALUE（调用方可判空处理）。
      */
     public long getRemaining(Player player, String itemId) {
         ShopItemConfig item = getItem(itemId);
@@ -172,5 +188,23 @@ public class ShopManager {
         long bought = plugin.getDataManager()
                 .getPeriodBought(player.getUniqueId(), item.getId(), periodId);
         return Math.max(0, item.getLimitAmount() - bought);
+    }
+
+    /**
+     * 按 material 直接发放物品（2.3，无 commands 的原版商品）。
+     * 按材质最大堆叠分批塞进背包；背包放不下的部分掉落在玩家脚下。
+     */
+    private void giveMaterial(Player player, Material material, int amount) {
+        int maxStack = Math.max(1, material.getMaxStackSize());
+        int remaining = amount;
+        while (remaining > 0) {
+            int batch = Math.min(maxStack, remaining);
+            var leftover = player.getInventory()
+                    .addItem(new ItemStack(material, batch));
+            // 背包满：掉落在玩家位置
+            leftover.values().forEach(stack ->
+                    player.getWorld().dropItemNaturally(player.getLocation(), stack));
+            remaining -= batch;
+        }
     }
 }
