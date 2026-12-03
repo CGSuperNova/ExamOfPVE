@@ -3,9 +3,12 @@ package com.examofpve.shop;
 import org.bukkit.configuration.MemoryConfiguration;
 import org.junit.jupiter.api.Test;
 
+import java.time.Instant;
+import java.time.ZoneId;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 
@@ -103,5 +106,141 @@ class ShopPurchaseTest {
         ShopItemConfig item = item(20, 1, 64);
         ShopPurchase.PurchaseCheck check = ShopPurchase.check(item, 10, 10000);
         assertEquals(200, check.total());
+    }
+
+    // ---------------- 周期购买上限（2.2） ----------------
+
+    private ShopItemConfig limitedItem(long price, int min, int max, long limitAmount,
+                                       ShopLimitPeriod period) {
+        MemoryConfiguration s = new MemoryConfiguration();
+        s.set("price", price);
+        s.set("min-amount", min);
+        s.set("max-amount", max);
+        s.set("display-name", "限购商品");
+        s.set("commands", List.of("give %player% stone %amount%"));
+        s.set("buy-limit.amount", limitAmount);
+        s.set("buy-limit.period", period.name().toLowerCase(java.util.Locale.ROOT));
+        return ShopItemConfig.parse("limited", s);
+    }
+
+    @Test
+    void parsesBuyLimitConfig() {
+        ShopItemConfig item = limitedItem(20, 1, 64, 64, ShopLimitPeriod.WEEKLY);
+        assertEquals(true, item.hasBuyLimit());
+        assertEquals(64, item.getLimitAmount());
+        assertEquals(ShopLimitPeriod.WEEKLY, item.getLimitPeriod());
+
+        // 不配 buy-limit → 无上限；只配 amount 缺 period → 默认 weekly
+        ShopItemConfig noLimit = item(20, 1, 64);
+        assertEquals(false, noLimit.hasBuyLimit());
+
+        MemoryConfiguration onlyAmount = new MemoryConfiguration();
+        onlyAmount.set("price", 10);
+        onlyAmount.set("commands", List.of("give %player% stone %amount%"));
+        onlyAmount.set("buy-limit.amount", 5);
+        ShopItemConfig def = ShopItemConfig.parse("d", onlyAmount);
+        assertEquals(true, def.hasBuyLimit());
+        assertEquals(ShopLimitPeriod.WEEKLY, def.getLimitPeriod(), "缺 period 默认 weekly");
+
+        // amount <= 0 → 视为无上限
+        MemoryConfiguration zero = new MemoryConfiguration();
+        zero.set("price", 10);
+        zero.set("commands", List.of("give %player% stone %amount%"));
+        zero.set("buy-limit.amount", 0);
+        assertEquals(false, ShopItemConfig.parse("z", zero).hasBuyLimit());
+    }
+
+    @Test
+    void checkEnforcesPeriodLimit() {
+        ShopItemConfig item = limitedItem(20, 1, 64, 64, ShopLimitPeriod.WEEKLY);
+        // 本期已购 60：还能买 4 个；买 5 个 → 超限（剩余 4）
+        ShopPurchase.PurchaseCheck ok =
+                ShopPurchase.check(item, 4, 1000, 60, 64);
+        assertEquals(ShopPurchase.Result.OK, ok.result());
+        assertEquals(4, ok.remaining());
+
+        ShopPurchase.PurchaseCheck exceeded =
+                ShopPurchase.check(item, 5, 1000, 60, 64);
+        assertEquals(ShopPurchase.Result.LIMIT_EXCEEDED, exceeded.result());
+        assertEquals(4, exceeded.remaining());
+
+        // 本期已购 64（满额）：买 1 个也拒绝，剩余 0
+        ShopPurchase.PurchaseCheck full =
+                ShopPurchase.check(item, 1, 1000, 64, 64);
+        assertEquals(ShopPurchase.Result.LIMIT_EXCEEDED, full.result());
+        assertEquals(0, full.remaining());
+
+        // 本期已购超出上限（如上限调小）：剩余取 0，同样拒绝
+        ShopPurchase.PurchaseCheck over =
+                ShopPurchase.check(item, 1, 1000, 70, 64);
+        assertEquals(ShopPurchase.Result.LIMIT_EXCEEDED, over.result());
+        assertEquals(0, over.remaining());
+
+        // 上限校验优先于余额校验：买不起且超限时按超限提示
+        ShopPurchase.PurchaseCheck both =
+                ShopPurchase.check(item, 64, 10, 0, 64);
+        assertEquals(ShopPurchase.Result.INSUFFICIENT, both.result());
+
+        // 无上限（limit=0）时不受影响
+        assertEquals(ShopPurchase.Result.OK,
+                ShopPurchase.check(item, 64, 10000, 0, 0).result());
+        assertEquals(-1, ShopPurchase.check(item, 64, 10000, 0, 0).remaining());
+    }
+
+    @Test
+    void periodIdChangesAcrossBoundaries() {
+        ZoneId zone = ZoneId.of("Asia/Shanghai");
+        Instant thu = java.time.LocalDateTime.of(2026, 12, 3, 12, 0)
+                .atZone(zone).toInstant();          // 周四
+        Instant sat = java.time.LocalDateTime.of(2026, 12, 5, 23, 0)
+                .atZone(zone).toInstant();          // 周六（同一 ISO 周）
+        Instant nextMon = java.time.LocalDateTime.of(2026, 12, 7, 1, 0)
+                .atZone(zone).toInstant();          // 下周一
+
+        assertEquals("d-2026-12-03", ShopPeriod.currentPeriodId(ShopLimitPeriod.DAILY, thu, zone));
+        assertEquals("m-2026-12", ShopPeriod.currentPeriodId(ShopLimitPeriod.MONTHLY, thu, zone));
+        assertEquals("total", ShopPeriod.currentPeriodId(ShopLimitPeriod.TOTAL, thu, zone));
+
+        // 周四与周六同周期，下周一是新周期
+        String thuWeek = ShopPeriod.currentPeriodId(ShopLimitPeriod.WEEKLY, thu, zone);
+        assertEquals(thuWeek, ShopPeriod.currentPeriodId(ShopLimitPeriod.WEEKLY, sat, zone));
+        assertNotEquals(thuWeek, ShopPeriod.currentPeriodId(ShopLimitPeriod.WEEKLY, nextMon, zone));
+
+        // 日周期跨天即变
+        assertNotEquals(
+                ShopPeriod.currentPeriodId(ShopLimitPeriod.DAILY, thu, zone),
+                ShopPeriod.currentPeriodId(ShopLimitPeriod.DAILY, sat, zone));
+    }
+
+    @Test
+    void nextResetMillisComputesNaturalBoundaries() {
+        ZoneId zone = ZoneId.of("Asia/Shanghai");
+        Instant thu = java.time.LocalDateTime.of(2026, 12, 3, 12, 0)
+                .atZone(zone).toInstant();          // 周四 12:00
+
+        // 每日 → 次日 00:00
+        assertEquals(java.time.LocalDateTime.of(2026, 12, 4, 0, 0)
+                        .atZone(zone).toInstant().toEpochMilli(),
+                ShopPeriod.nextResetMillis(ShopLimitPeriod.DAILY, thu, zone));
+        // 每周 → 下周一 00:00（2026-12-07）
+        assertEquals(java.time.LocalDateTime.of(2026, 12, 7, 0, 0)
+                        .atZone(zone).toInstant().toEpochMilli(),
+                ShopPeriod.nextResetMillis(ShopLimitPeriod.WEEKLY, thu, zone));
+        // 每月 → 下月 1 日 00:00
+        assertEquals(java.time.LocalDateTime.of(2027, 1, 1, 0, 0)
+                        .atZone(zone).toInstant().toEpochMilli(),
+                ShopPeriod.nextResetMillis(ShopLimitPeriod.MONTHLY, thu, zone));
+        // 累计 → 永不重置
+        assertEquals(-1, ShopPeriod.nextResetMillis(ShopLimitPeriod.TOTAL, thu, zone));
+    }
+
+    @Test
+    void parsesPeriodNames() {
+        assertEquals(ShopLimitPeriod.DAILY, ShopPeriod.parse("daily"));
+        assertEquals(ShopLimitPeriod.WEEKLY, ShopPeriod.parse("Weekly"));
+        assertEquals(ShopLimitPeriod.MONTHLY, ShopPeriod.parse("month"));
+        assertEquals(ShopLimitPeriod.TOTAL, ShopPeriod.parse("总量"));
+        assertNull(ShopPeriod.parse("banana"));
+        assertNull(ShopPeriod.parse(null));
     }
 }

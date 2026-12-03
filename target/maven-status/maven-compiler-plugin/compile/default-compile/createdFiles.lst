@@ -8,7 +8,9 @@ com\examofpve\sim\SimManager.class
 com\examofpve\mob\MythicMobsService.class
 com\examofpve\shop\ShopPurchase.class
 com\examofpve\manager\ExamManager$1.class
+com\examofpve\shop\ShopLimitPeriod.class
 com\examofpve\manager\DataManager$LeaderboardEntry.class
+com\examofpve\shop\ShopPeriod$1.class
 com\examofpve\config\MobPool.class
 com\examofpve\manager\ExamManager.class
 com\examofpve\shop\ShopManager$1.class
@@ -44,7 +46,9 @@ com\examofpve\sim\SimSettings$CommandsMode.class
 com\examofpve\manager\DataManager$ExamLog.class
 com\examofpve\util\BlockSnapshot.class
 com\examofpve\command\ExamCommand.class
+com\examofpve\shop\ShopPeriod.class
 com\examofpve\config\ChallengeConfig.class
+com\examofpve\command\ExamCommand$1.class
 com\examofpve\config\TimeWindow.class
 com\examofpve\manager\ExamNotificationService.class
 com\examofpve\config\ConfigLayoutMigrator.class

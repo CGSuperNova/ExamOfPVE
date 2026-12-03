@@ -33,6 +33,9 @@ import java.util.regex.Pattern;
  *   stats_&lt;id&gt;_coin_earned   某考核累计通关怪物币
  *   coin                     怪物币余额（2.1 原生账本）
  *   coin_earned              全部考核累计通关怪物币（2.1）
+ *   shop_&lt;商品id&gt;_price       商城商品单价（2.2；商品不存在为空）
+ *   shop_&lt;商品id&gt;_limit       商城商品周期购买上限（2.2；无上限为 -1）
+ *   shop_&lt;商品id&gt;_remaining   当前周期剩余可购数量（2.2；= 上限-已购，随购买减少、周期切换回满，无上限 -1）
  *
  * 全局：
  *   available_exams          当前可参加（开放中）的考核 id 列表（逗号分隔，无则空）
@@ -162,6 +165,31 @@ public class PlaceholderAPIExpansion extends PlaceholderExpansion {
                     // 累计通关获得怪物币（2.0）
                     String id = rest.substring(0, rest.length() - "_coin_earned".length());
                     return String.valueOf(dm.getStats(player.getUniqueId(), id).coinEarned);
+                }
+            }
+
+            if (p.startsWith("shop_")) {
+                // 商城商品变量（2.2）：shop_<商品ID>_price / _limit / _remaining
+                // 商品 ID 可含下划线，按后缀切分；商品不存在返回空串。
+                String rest = p.substring("shop_".length());
+                com.examofpve.shop.ShopManager shop = plugin.getShopManager();
+                if (rest.endsWith("_price")) {
+                    var item = shop.getItem(rest.substring(0, rest.length() - "_price".length()));
+                    return item == null ? "" : String.valueOf(item.getPrice());
+                }
+                if (rest.endsWith("_limit")) {
+                    var item = shop.getItem(rest.substring(0, rest.length() - "_limit".length()));
+                    // 无上限返回 -1（与 remaining 的"无上限"语义一致）
+                    return item == null ? "" : String.valueOf(
+                            item.hasBuyLimit() ? item.getLimitAmount() : -1);
+                }
+                if (rest.endsWith("_remaining")) {
+                    var item = shop.getItem(rest.substring(0, rest.length() - "_remaining".length()));
+                    if (item == null) {
+                        return "";
+                    }
+                    // 当前周期内：上限 - 已购；随购买即时减少、周期切换后自动回满（无上限 -1）
+                    return String.valueOf(shop.getRemaining(player, item.getId()));
                 }
             }
         }

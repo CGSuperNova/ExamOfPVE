@@ -359,11 +359,16 @@ items:
     price: 20            # 单价（怪物币）；总价 = price × 数量，由服务端计算
     min-amount: 1        # 单次最少数量
     max-amount: 64       # 单次最多数量
+    buy-limit:           # 可选：周期购买上限（2.2）；不配 = 无上限
+      amount: 64         # 每个周期最多可购总量
+      period: weekly     # daily / weekly / monthly / total（默认 weekly）
     commands:            # 发货命令（控制台执行；%player% / %amount% / %total%）
       - "give %player% netherite_ingot %amount%"
 ```
 
-改完执行 `/exam shop reload`。TrMenu 等 GUI 只需展示 `%examofpve_coin%` 并在按钮里调用 `/exam shop buy <id> <数量>`。
+**周期购买上限（2.2）**：按服务器本地时区在自然边界自动重置（每天 00:00 / 每周一 00:00 / 每月 1 日 00:00；`total` 永不重置）。购买时校验当前周期剩余可购数（上限 − 本期已购），超限阻止购买并提示上限、已购、剩余与重置时间；已购统计存于 data.yml `shop-purchases.<uuid>.<itemId>.<periodId>`，购买成功即累计（发货之前，即使发货命令异常也不会绕过限额），周期切换后旧周期键自动清理。
+
+改完执行 `/exam shop reload`。TrMenu 等 GUI 只需展示 `%examofpve_coin%` 与商品变量（见下），并在按钮里调用 `/exam shop buy <id> <数量>`。
 
 ## 占位符
 
@@ -393,6 +398,9 @@ items:
 | `%examofpve_stats_<id>_coin_earned%` | 某考核累计通关获得怪物币（2.0） |
 | `%examofpve_coin%` | 怪物币余额（2.1 内置账本；商城 / 悬浮字用） |
 | `%examofpve_coin_earned%` | 全部考核累计通关获得怪物币（2.1） |
+| `%examofpve_shop_<商品ID>_price%` | 商城商品单价（2.2；商品不存在为空） |
+| `%examofpve_shop_<商品ID>_limit%` | 商城商品周期购买上限（2.2；无上限为 -1） |
+| `%examofpve_shop_<商品ID>_remaining%` | 当前周期剩余可购数量（2.2；= 上限 − 本期已购，随购买即时减少、周期切换回满；无上限为 -1） |
 | `%examofpve_total_wins%` | 全考核总通关数（2.0） |
 | `%examofpve_rank_<id>_pos%` | 玩家在某考核排行榜的当前名次（无成绩为空；2.0） |
 

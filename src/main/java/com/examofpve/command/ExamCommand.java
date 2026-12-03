@@ -624,11 +624,17 @@ public class ExamCommand implements CommandExecutor, TabCompleter {
                 }
                 cfg.send(sender, "shop-list-header", Map.of("count", String.valueOf(items.size())));
                 for (ShopItemConfig item : items) {
+                    // 周期上限说明（2.2）：无上限为空串，有则追加"· 本期最多 64 个"
+                    String limitInfo = item.hasBuyLimit()
+                            ? " &7· 本期最多 &e" + item.getLimitAmount() + " &7个（"
+                              + periodName(item.getLimitPeriod()) + "）"
+                            : "";
                     cfg.send(sender, "shop-list-entry", Map.of(
                             "id", item.getId(),
                             "item", item.getDisplayName(),
                             "price", String.valueOf(item.getPrice()),
-                            "max", String.valueOf(item.getMaxAmount())));
+                            "max", String.valueOf(item.getMaxAmount()),
+                            "limit-info", limitInfo));
                 }
             }
             case "reload" -> {
@@ -650,6 +656,16 @@ public class ExamCommand implements CommandExecutor, TabCompleter {
             return online;
         }
         return Bukkit.getOfflinePlayerIfCached(name);
+    }
+
+    /** 周期类型的中文名（列表展示用）。 */
+    private String periodName(com.examofpve.shop.ShopLimitPeriod period) {
+        return switch (period) {
+            case DAILY -> "每日";
+            case WEEKLY -> "每周";
+            case MONTHLY -> "每月";
+            case TOTAL -> "累计";
+        };
     }
 
     private String formatTime(double seconds) {

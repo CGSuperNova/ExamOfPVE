@@ -7,6 +7,31 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.2.0] - 2026-12-03
+
+### Added
+
+- **商品周期购买上限**：
+  - `shop.yml` 新增可选 `buy-limit` 段（`amount` + `period`，period 支持
+    daily / weekly / monthly / total，默认 weekly），按服务器本地时区在
+    自然边界（每天 / 每周一 / 每月 1 日的 00:00）自动重置；
+  - 购买时校验当前周期剩余可购数（上限 − 本期已购），超限阻止购买并提示
+    上限 / 已购 / 剩余 / 重置时间；上限校验在扣款之前；
+  - 已购统计存于 data.yml `shop-purchases.<uuid>.<itemId>.<periodId>`，
+    购买成功即累计（发货之前），周期键随切换自动清理；
+  - 新增 PlaceholderAPI 变量：`%examofpve_shop_<商品ID>_price%`（单价）、
+    `%examofpve_shop_<商品ID>_limit%`（周期上限，无上限 -1）、
+    `%examofpve_shop_<商品ID>_remaining%`（当前周期剩余可购，随购买即时
+    减少、周期切换回满，无上限 -1）；
+  - `/exam shop list` 追加每商品的周期上限说明；购买成功提示追加本期剩余。
+- 新增 `ShopPeriod` / `ShopLimitPeriod`（周期纯计算，可单测）与 4 个新测试，
+  共 51 个单元测试。
+
+### Changed
+
+- TrMenu 商城菜单 lore 改用 `shop_*_price / _remaining` 变量实时展示，
+  限购用尽时左键直接提示，不再弹出告示牌。
+
 ## [2.1.0] - 2026-12-03
 
 ### Changed

@@ -253,6 +253,37 @@ public class DataManager {
         return total;
     }
 
+    // ---------------- 商城周期购买统计（2.2） ----------------
+
+    /**
+     * 玩家在指定统计周期内购买某商品的总量。
+     * 键结构：shop-purchases.&lt;uuid&gt;.&lt;itemId&gt;.&lt;periodId&gt;，
+     * periodId 由 ShopPeriod 生成（如 d-2026-12-03 / w-2026-W49 / total），周期切换后旧键自然失效。
+     */
+    public long getPeriodBought(UUID playerId, String itemId, String periodId) {
+        return data.getLong("shop-purchases." + playerId + "." + itemId + "." + periodId, 0);
+    }
+
+    /**
+     * 记录一次成功购买的周期累计（购买成功后调用）。
+     * 同时清理该商品已过期的周期键，避免 data.yml 无限膨胀。
+     */
+    public void recordPurchase(UUID playerId, String itemId, String periodId, int amount) {
+        String base = "shop-purchases." + playerId + "." + itemId;
+        long current = data.getLong(base + "." + periodId, 0);
+        data.set(base + "." + periodId, current + amount);
+        // 清理除当前周期外的所有旧周期键（TOTAL 周期的键就是 "total" 自身，不受影响）
+        ConfigurationSection itemSection = data.getConfigurationSection(base);
+        if (itemSection != null) {
+            for (String key : new ArrayList<>(itemSection.getKeys(false))) {
+                if (!key.equals(periodId)) {
+                    itemSection.set(key, null);
+                }
+            }
+        }
+        save();
+    }
+
     // ---------------- 排行榜 ----------------
 
     private void updateLeaderboard(UUID playerId, String playerName, String examId, double time) {

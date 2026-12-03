@@ -76,7 +76,18 @@ public class ShopManager {
         int amount = ShopPurchase.parseAmount(amountRaw);
         long balance = plugin.getDataManager().getCoin(player.getUniqueId());
 
-        ShopPurchase.PurchaseCheck check = ShopPurchase.check(item, amount, balance);
+        // 周期购买上限（2.2）：按商品周期取当前周期 ID 与本期已购数量
+        String periodId = null;
+        long boughtInPeriod = 0;
+        long limitAmount = 0;
+        if (item != null && item.hasBuyLimit()) {
+            periodId = ShopPeriod.currentPeriodId(item.getLimitPeriod());
+            boughtInPeriod = plugin.getDataManager()
+                    .getPeriodBought(player.getUniqueId(), item.getId(), periodId);
+            limitAmount = item.getLimitAmount();
+        }
+
+        ShopPurchase.PurchaseCheck check = ShopPurchase.check(item, amount, balance, boughtInPeriod, limitAmount);
         switch (check.result()) {
             case ITEM_NOT_FOUND -> {
                 cfg.send(player, "shop-item-not-found", Map.of("item", itemId));
@@ -95,6 +106,17 @@ public class ShopManager {
                         "have", String.valueOf(balance)));
                 return false;
             }
+            case LIMIT_EXCEEDED -> {
+                // 超出周期上限：展示上限/已购/剩余与重置时间，阻止购买
+                cfg.send(player, "shop-limit-exceeded", Map.of(
+                        "item", item.getDisplayName(),
+                        "limit", String.valueOf(limitAmount),
+                        "bought", String.valueOf(boughtInPeriod),
+                        "remaining", String.valueOf(check.remaining()),
+                        "reset", ShopPeriod.resetText(item.getLimitPeriod(),
+                                java.time.Instant.now(), java.time.ZoneId.systemDefault())));
+                return false;
+            }
             default -> {
                 // 继续执行购买
             }
@@ -108,7 +130,12 @@ public class ShopManager {
             return false;
         }
 
-        // ② 发货：控制台执行命令，占位符 %player% / %amount% / %total%
+        // ② 周期累计（2.2）：写在发货之前，确保即便发货命令异常也不会绕过限额
+        if (periodId != null) {
+            plugin.getDataManager().recordPurchase(player.getUniqueId(), item.getId(), periodId, check.amount());
+        }
+
+        // ③ 发货：控制台执行命令，占位符 %player% / %amount% / %total%
         for (String command : item.getCommands()) {
             String cmd = command
                     .replace("%player%", player.getName())
@@ -117,12 +144,33 @@ public class ShopManager {
             Bukkit.dispatchCommand(Bukkit.getConsoleSender(), cmd);
         }
 
-        // ③ 成功提示
+        // ④ 成功提示（含本期剩余可购数量：无上限显示"无限"）
         cfg.send(player, "shop-buy-success", Map.of(
                 "item", item.getDisplayName(),
                 "amount", String.valueOf(check.amount()),
                 "total", String.valueOf(check.total()),
-                "balance", String.valueOf(plugin.getDataManager().getCoin(player.getUniqueId()))));
+                "balance", String.valueOf(plugin.getDataManager().getCoin(player.getUniqueId())),
+                "remaining", item.hasBuyLimit()
+                        ? String.valueOf(Math.max(0, limitAmount - boughtInPeriod - check.amount()))
+                        : "无限"));
         return true;
+    }
+
+    /**
+     * 玩家某商品当前周期的剩余可购数量（2.2，供 PAPI 变量查询）。
+     * 无上限返回 -1；商品不存在返回 Integer.MIN_VALUE（调用方可判空处理）。
+     */
+    public long getRemaining(Player player, String itemId) {
+        ShopItemConfig item = getItem(itemId);
+        if (item == null) {
+            return Long.MIN_VALUE;
+        }
+        if (!item.hasBuyLimit()) {
+            return -1;
+        }
+        String periodId = ShopPeriod.currentPeriodId(item.getLimitPeriod());
+        long bought = plugin.getDataManager()
+                .getPeriodBought(player.getUniqueId(), item.getId(), periodId);
+        return Math.max(0, item.getLimitAmount() - bought);
     }
 }

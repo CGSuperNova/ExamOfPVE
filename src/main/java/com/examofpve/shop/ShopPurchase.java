@@ -16,7 +16,9 @@ public final class ShopPurchase {
         /** 数量非法（非数字 / 超出商品 min~max）。 */
         INVALID_AMOUNT,
         /** 余额不足。 */
-        INSUFFICIENT
+        INSUFFICIENT,
+        /** 超出当前周期购买上限（2.2）。 */
+        LIMIT_EXCEEDED
     }
 
     /** 校验通过后的购买意向：数量与总价。 */
@@ -42,24 +44,47 @@ public final class ShopPurchase {
     }
 
     /**
-     * 完整购买校验。
+     * 完整购买校验（无周期上限版本，等价于 limit=0）。
      *
      * @param item    商品配置（可为 null → ITEM_NOT_FOUND）
      * @param amount  数量（非数字请先经 {@link #parseAmount} 转成 -1）
      * @param balance 当前怪物币余额
      */
     public static PurchaseCheck check(ShopItemConfig item, int amount, long balance) {
+        return check(item, amount, balance, 0, 0);
+    }
+
+    /**
+     * 完整购买校验（含周期购买上限，2.2）。
+     *
+     * @param item            商品配置（可为 null → ITEM_NOT_FOUND）
+     * @param amount          数量（非数字请先经 {@link #parseAmount} 转成 -1）
+     * @param balance         当前怪物币余额
+     * @param boughtInPeriod  当前周期内已购数量
+     * @param limitAmount     周期上限（0 或负数 = 无上限）
+     */
+    public static PurchaseCheck check(ShopItemConfig item, int amount, long balance,
+                                      long boughtInPeriod, long limitAmount) {
         if (item == null) {
-            return new PurchaseCheck(Result.ITEM_NOT_FOUND, 0, 0, null);
+            return new PurchaseCheck(Result.ITEM_NOT_FOUND, 0, 0, null, -1);
         }
         if (amount < item.getMinAmount() || amount > item.getMaxAmount()) {
-            return new PurchaseCheck(Result.INVALID_AMOUNT, 0, 0, null);
+            return new PurchaseCheck(Result.INVALID_AMOUNT, 0, 0, null, -1);
+        }
+        // 周期上限校验：剩余 = 上限 - 本期已购；不足或为 0 → LIMIT_EXCEEDED
+        long remaining = -1;
+        if (limitAmount > 0) {
+            remaining = Math.max(0, limitAmount - boughtInPeriod);
+            if (amount > remaining) {
+                return new PurchaseCheck(Result.LIMIT_EXCEEDED, amount,
+                        computeTotal(item.getPrice(), amount), balance, remaining);
+            }
         }
         long total = computeTotal(item.getPrice(), amount);
         if (total < 0 || balance < total) {
-            return new PurchaseCheck(Result.INSUFFICIENT, amount, total, balance);
+            return new PurchaseCheck(Result.INSUFFICIENT, amount, total, balance, remaining);
         }
-        return new PurchaseCheck(Result.OK, amount, total, balance);
+        return new PurchaseCheck(Result.OK, amount, total, balance, remaining);
     }
 
     /**
@@ -73,7 +98,11 @@ public final class ShopPurchase {
         return total < 0 ? -1 : total;
     }
 
-    /** 校验结果明细。 */
-    public record PurchaseCheck(Result result, int amount, long total, Long balance) {
+    /**
+     * 校验结果明细。
+     *
+     * @param remaining 购买后/当前周期剩余可购数量；无上限为 -1
+     */
+    public record PurchaseCheck(Result result, int amount, long total, Long balance, long remaining) {
     }
 }
