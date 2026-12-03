@@ -30,6 +30,9 @@ import java.util.regex.Pattern;
  *   stats_&lt;id&gt;_wins         某考核成功次数
  *   stats_&lt;id&gt;_best         某考核最佳用时（秒）
  *   stats_&lt;id&gt;_best_fmt      某考核最佳用时（格式化 mm:ss，无则为"无"）
+ *   stats_&lt;id&gt;_coin_earned   某考核累计通关怪物币
+ *   coin                     怪物币余额（2.1 原生账本）
+ *   coin_earned              全部考核累计通关怪物币（2.1）
  *
  * 全局：
  *   available_exams          当前可参加（开放中）的考核 id 列表（逗号分隔，无则空）
@@ -115,6 +118,14 @@ public class PlaceholderAPIExpansion extends PlaceholderExpansion {
                 case "total_wins" -> {
                     // 全考核总通关数（2.0，悬浮字总进度用）
                     return String.valueOf(dm.getTotalWins(player.getUniqueId()));
+                }
+                case "coin" -> {
+                    // 怪物币余额（2.1 原生账本，商城/悬浮字用）
+                    return String.valueOf(dm.getCoin(player.getUniqueId()));
+                }
+                case "coin_earned" -> {
+                    // 累计通关获得怪物币（2.1，全部考核合计）
+                    return String.valueOf(dm.getTotalCoinEarned(player.getUniqueId()));
                 }
                 default -> {
                     // 继续向下处理 challenge_* / stats_*

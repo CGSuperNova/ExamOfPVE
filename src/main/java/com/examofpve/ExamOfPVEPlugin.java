@@ -16,6 +16,7 @@ import com.examofpve.placeholderapi.PlaceholderAPIExpansion;
 import com.examofpve.sim.SimCommand;
 import com.examofpve.sim.SimManager;
 import com.examofpve.sim.SimSettings;
+import com.examofpve.shop.ShopManager;
 import org.bukkit.Bukkit;
 import org.bukkit.command.PluginCommand;
 import org.bukkit.plugin.java.JavaPlugin;
@@ -36,6 +37,7 @@ public final class ExamOfPVEPlugin extends JavaPlugin {
     private SimSettings simSettings;
     private SimManager simManager;
     private SimCommand simCommand;
+    private ShopManager shopManager;
 
     @Override
     public void onEnable() {
@@ -56,6 +58,10 @@ public final class ExamOfPVEPlugin extends JavaPlugin {
         simManager = new SimManager(this, simSettings);
         simManager.startQueueTask();
         simCommand = new SimCommand(this, simManager, simSettings);
+
+        // 怪物币商城（2.1 原生）：商品配置 shop.yml，购买逻辑全部内置
+        shopManager = new ShopManager(this);
+        shopManager.reload();
 
         PluginCommand command = getCommand("exam");
         if (command != null) {
@@ -132,5 +138,9 @@ public final class ExamOfPVEPlugin extends JavaPlugin {
 
     public SimCommand getSimCommand() {
         return simCommand;
+    }
+
+    public ShopManager getShopManager() {
+        return shopManager;
     }
 }

@@ -7,6 +7,38 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.1.0] - 2026-12-03
+
+### Changed
+
+- **怪物币机制全面内置，移除 CMI 依赖**：
+  - 账本内置：余额存于 data.yml 的 `coins.<uuid>` 节；奖励发放（grantCoin）
+    不再走 `settings.coin-command` 模板（已删除该配置项），直接写内置账本；
+  - 商城内置：新增 `com.examofpve.shop` 包（`ShopManager` / `ShopItemConfig` /
+    `ShopPurchase` / `ShopParseUtil`），商品在 `shop.yml` 配置；
+    购买命令 `/exam shop buy <id> [数量]` 在主线程单 tick 内完成
+    价格校验（服务端单价×数量，绝不信客户端金额）→ 余额检查 → 扣款 →
+    发货命令（%player%/%amount%/%total%）→ 结果提示；
+  - 命令接口：`/exam coin`（查余额）、`/exam coin give|take|set <玩家> <数量>`
+    （管理）、`/exam coin migrate <玩家>`（旧 CMI 余额一次性迁入，只读不写）、
+    `/exam shop list`、`/exam shop reload`；
+  - 变量接口：新增 `%examofpve_coin%`（余额）与 `%examofpve_coin_earned%`
+    （累计获得），TrMenu / 悬浮字改用本插件变量，不再读 CMI usermeta；
+  - 权限：新增 `examofpve.shop`（默认所有人）。
+
+### Added
+
+- `ShopPurchaseTest`（8 用例）：价格计算、余额校验、数量解析、
+  商品配置解析（无发货命令 / 负单价拒绝）与"总价只由服务端计算"的防御性回归。
+
+### Notes
+
+- 前端迁移指引：TrMenu 商城菜单中所有 `%cmi_user_metaint_monster_coin%`
+  替换为 `%examofpve_coin%`，购买按钮改为 `command: exam shop buy <id> <数量>`；
+  CMI CustomAlias 中的 dungeonshop 购买别名可整体删除。
+- 旧余额迁移：升级后执行 `/exam coin migrate <玩家>`（逐玩家），
+  迁移完成后 CMI 中的 `monster_coin` meta 可自行清理；插件运行期不再读写 CMI。
+
 ## [2.0.1] - 2026-12-03
 
 ### Fixed

@@ -1007,22 +1007,14 @@ public class ExamManager {
     }
 
     /**
-     * 发放怪物币奖励（2.0 新增货币通道）。
-     * 走 settings.coin-command 模板（默认 CMI usermeta increment），
-     * 由控制台执行；发放成功后写入玩家统计 coin-earned，供商城/悬浮字展示。
+     * 发放怪物币奖励（2.0 新增货币通道；2.1 起走插件内置账本，不再依赖 CMI）。
+     * 写入 data.yml 的 coins.&lt;uuid&gt;，并同时累计统计 coin-earned，供商城/悬浮字展示。
      */
     private void grantCoin(Player player, String examId, long amount) {
         if (amount <= 0) {
             return;
         }
-        String template = configManager.getCoinCommand();
-        if (template == null || template.isBlank()) {
-            plugin.getLogger().info("未配置 settings.coin-command，跳过怪物币奖励。");
-            return;
-        }
-        Bukkit.dispatchCommand(Bukkit.getConsoleSender(), template
-                .replace("%player%", player.getName())
-                .replace("%amount%", String.valueOf(amount)));
+        plugin.getDataManager().addCoin(player.getUniqueId(), amount);
         plugin.getDataManager().recordCoinEarned(player.getUniqueId(), examId, amount);
         configManager.send(player, "coin-reward", Map.of("amount", String.valueOf(amount)));
     }

@@ -26,10 +26,11 @@ settings:
   # 用于"同时完成多个挑战"的点券奖励。留空则禁用点券奖励。
   voucher-command: "points give %player% %amount%"
 
-  # 怪物币发放命令模板（%player% = 玩家名，%amount% = 数量）。（2.0 新增）
-  # 用于 rewards / first-win-rewards / challenge-rewards 中的 coin 字段。
-  # 默认走 CMI 的 usermeta 计数；留空则禁用怪物币奖励。
-  coin-command: "cmi usermeta %player% increment monster_coin %amount%"
+  # 怪物币（2.1 起为插件内置账本，无需任何配置）：
+  #   - 考核奖励的 coin 字段直接写入本插件数据文件（data.yml），与 CMI 完全无关
+  #   - 商城：/exam shop buy <商品> <数量>，商品在 shop.yml 配置
+  #   - 余额变量：%examofpve_coin%；管理命令：/exam coin give|take|set <玩家> <数量>
+  #   - 从旧版 CMI 迁移余额：/exam coin migrate <玩家>（一次性，只读 CMI）
 
   # 排行榜容量（每场考核保留的最快成绩条数，10~50）。（2.0 新增）
   # 影响数据文件、/exam top 输出与 %examofpve_top_*% 占位符可取到的名次范围。
@@ -134,5 +135,5 @@ simulation:
 #    world-group: shared     # 世界池分组标记（shared/exam/sim...），用于重复引用检测
 #    allowed-commands:       # 考核级命令白名单（不写 = 用全局白名单）
 #      - "/msg"
-#    rewards.coin: 5         # 通关怪物币奖励（走 settings.coin-command，不乘挑战倍率）
+#    rewards.coin: 5         # 通关怪物币奖励（写入插件内置账本，不乘挑战倍率）
 # ----------------------------------------------------------------

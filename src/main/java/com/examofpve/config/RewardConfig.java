@@ -6,8 +6,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * 考核成功后的奖励配置：金币（Vault）、经验值、怪物币（coin，走 settings.coin-command
- * 模板，2.0 新增）、自定义命令。
+ * 考核成功后的奖励配置：金币（Vault）、经验值、怪物币（coin，写入插件内置账本，2.1 起）、自定义命令。
  */
 public class RewardConfig {
 

@@ -1,3 +1,4 @@
+com\examofpve\shop\ShopPurchase$Result.class
 com\examofpve\config\ExamConfig$SpawnPoint.class
 com\examofpve\session\ExamOutcome.class
 com\examofpve\util\CommandMatcher.class
@@ -5,18 +6,23 @@ com\examofpve\config\ExamConfig.class
 com\examofpve\session\PendingEffects.class
 com\examofpve\sim\SimManager.class
 com\examofpve\mob\MythicMobsService.class
+com\examofpve\shop\ShopPurchase.class
 com\examofpve\manager\ExamManager$1.class
 com\examofpve\manager\DataManager$LeaderboardEntry.class
 com\examofpve\config\MobPool.class
 com\examofpve\manager\ExamManager.class
+com\examofpve\shop\ShopManager$1.class
 com\examofpve\sim\SimManager$SimRequest.class
+com\examofpve\shop\ShopItemConfig.class
 com\examofpve\manager\DataManager.class
 com\examofpve\util\BlockKey.class
+com\examofpve\shop\ShopManager.class
 com\examofpve\sim\SimSettings.class
 com\examofpve\config\MobSpawnConfig.class
 com\examofpve\listener\PauseListener.class
 com\examofpve\config\RewardConfig.class
 com\examofpve\manager\WorldManager$1.class
+com\examofpve\shop\ShopPurchase$Intent.class
 com\examofpve\sim\SimCommand$1.class
 com\examofpve\config\ChallengeRewardConfig.class
 com\examofpve\config\TimeWindow$TimeSlot.class
@@ -25,6 +31,7 @@ com\examofpve\config\MobDefinition.class
 com\examofpve\session\ExamSession.class
 com\examofpve\listener\ChallengeListener.class
 com\examofpve\listener\PlayerListener.class
+com\examofpve\shop\ShopParseUtil.class
 com\examofpve\manager\WorldManager.class
 com\examofpve\mob\MobSpawner.class
 com\examofpve\sim\SimCommand.class
@@ -42,5 +49,6 @@ com\examofpve\config\TimeWindow.class
 com\examofpve\manager\ExamNotificationService.class
 com\examofpve\config\ConfigLayoutMigrator.class
 com\examofpve\listener\WorldProtectionListener.class
+com\examofpve\shop\ShopPurchase$PurchaseCheck.class
 com\examofpve\listener\PauseListener$PressTrack.class
 com\examofpve\economy\EconomyService.class

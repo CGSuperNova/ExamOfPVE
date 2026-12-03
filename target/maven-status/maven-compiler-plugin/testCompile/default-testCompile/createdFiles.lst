@@ -3,6 +3,7 @@ com\examofpve\config\TimeWindowTest.class
 com\examofpve\manager\ExamManagerTest.class
 com\examofpve\config\DefaultConfigFilesTest.class
 com\examofpve\listener\ChallengeListenerTest.class
+com\examofpve\shop\ShopPurchaseTest.class
 com\examofpve\config\MobPoolTest.class
 com\examofpve\config\MobRegionTest.class
 com\examofpve\config\LegacyConfigCompatibilityTest.class

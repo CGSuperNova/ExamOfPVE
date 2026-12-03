@@ -8,7 +8,7 @@ import java.util.List;
 /**
  * 完成指定数量挑战的额外奖励（每个完成数量档位可完全自定义）：
  * 金币 / 经验 / 点券（走全局 settings.voucher-command 模板）/
- * 怪物币（coin，走全局 settings.coin-command 模板，2.0 新增）/ 自定义命令。
+ * 怪物币（coin，写入插件内置账本，2.1 起）/ 自定义命令。
  */
 public class ChallengeRewardConfig {
 

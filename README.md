@@ -33,7 +33,7 @@
 - **考核结束展示**：成功通过后玩家不会立即被传送，而是在场地停留 5 秒并释放数枚烟花，再自动传送回出发点；失败 / 超时 / 终止则立即传送离开。
 - **考核日志**：每玩家每考核保留最近 N 次考核记录（时间、结果、用时、挑战、倍率与暂停次数），通过 `/exam log` 查看（容量可配，默认 20）。
 - **模拟考核**（2.0）：`/exam sim start <考核ID> [秒数] [god|nogod]` 随时发起练习场——真实地图、真实怪物与完整考核流程，但时长可自定义（上限 60 分钟）、可选无敌、考核中命令完全解禁；全服并发闸门（默认 4 场）+ 排队保护性能；**零结算**：不写统计 / 排行 / 日志，不发放任何奖励。模拟考核 ID 以 `simulation.id-prefix`（默认 `sim-`）开头的考核为准；无敌基于 CMI `tgod` 定时，会话结束立即清除，杜绝残留。
-- **怪物币奖励**（2.0）：`rewards` / `first-win-rewards` / `challenge-rewards` 各档可配 `coin` 数量，走 `settings.coin-command` 模板（默认 CMI `usermeta increment`）发放，固定数值不乘挑战倍率；累计获得量写入统计，供商城 / 悬浮字展示。
+- **怪物币奖励**（2.1 起为内置账本）：`rewards` / `first-win-rewards` / `challenge-rewards` 各档可配 `coin` 数量，直接写入本插件数据文件，固定数值不乘挑战倍率；累计获得量写入统计，供商城 / 悬浮字展示。商城购买（价格校验 / 扣款 / 发货）也全部内置：商品在 `shop.yml` 配置，`/exam shop buy` 触发，余额变量 `%examofpve_coin%`。
 - **按考核命令白名单**（2.0）：考核文件可配 `allowed-commands`，未配置时回退全局白名单。
 - **排行榜扩容**（2.0）：`settings.leaderboard-size` 可到 50，新增个人名次 / 总通关数等占位符，可直接给悬浮字插件当数据源。
 
@@ -109,7 +109,12 @@ mvn clean package
 | `/exam stats <id> [玩家]` | 查看某玩家参加 / 通过某考核的次数与最佳时间 | `examofpve.use` |
 | `/exam playing [id]` | 查看某考核（或全部考核）当前进行中人数 | `examofpve.use` |
 | `/exam log <id> [玩家]` | 查看某玩家在某考核的最近 20 次考核记录 | `examofpve.use` |
-| `/exam reload` | 重载配置 | `examofpve.admin`（默认 OP） |
+| `/exam coin` | 查询自己的怪物币余额（2.1 内置账本） | 无需额外权限 |
+| `/exam coin give\|take\|set <玩家> <数量>` | 怪物币管理（发放 / 扣除 / 设定） | `examofpve.admin` |
+| `/exam coin migrate <玩家>` | 从旧版 CMI 一次性迁入玩家怪物币余额（只读 CMI，不写回） | `examofpve.admin` |
+| `/exam shop buy <商品ID> [数量]` | 购买商城商品（价格校验 / 扣款 / 发货全部内置，商品在 shop.yml） | `examofpve.shop`（默认所有人） |
+| `/exam shop list` | 查看在售商品与单价 | `examofpve.use` |
+| `/exam reload` | 重载配置（含 shop.yml 商品） | `examofpve.admin`（默认 OP） |
 
 别名：`/examofpve`、`/pveexam`。终止命令也支持 `/exam cancel|stop|quit`。
 
@@ -270,7 +275,8 @@ settings:
   allowed-commands-during-exam:       # 考核中额外放行的命令（以 / 开头）
     - "/msg"
   voucher-command: "points give %player% %amount%"  # 点券发放命令模板（%player%/%amount%），留空禁用点券奖励
-  coin-command: "cmi usermeta %player% increment monster_coin %amount%"  # 怪物币发放命令模板（2.0），留空禁用 coin 奖励
+  # 怪物币为 2.1 内置账本（data.yml），无需配置；商品在 shop.yml。
+  # 从旧版 CMI 迁移余额：/exam coin migrate <玩家>（一次性，只读 CMI）。
   leaderboard-size: 10              # 排行榜容量（10~50，2.0）
   log-capacity: 20                  # 每玩家每考核日志条数（5~100，2.0）
   list-hide-closed: false             # /exam list 是否隐藏未开放时间的考核
@@ -325,7 +331,7 @@ challenge-rewards:      # 完成挑战数量的额外奖励（取 完成数 <= N
     money: 1000.0       # 金币
     exp: 0              # 经验
     points: 0           # 点券（走 settings.voucher-command）
-    coin: 5             # 怪物币（走 settings.coin-command，2.0）
+    coin: 5             # 怪物币（写入插件内置账本，2.1）
     commands: []        # 自定义命令（%player%/%exam%）
   # 5:
   #   points: 3
@@ -335,12 +341,29 @@ challenge-rewards:      # 完成挑战数量的额外奖励（取 完成数 <= N
 first-win-rewards:      # 初次通过该考核的额外奖励
   money: 200.0
   exp: 100
-  coin: 10              # 怪物币（2.0）
+  coin: 10              # 怪物币（写入插件内置账本，2.1）
   commands:
     - "give %player% netherite_ingot 1"
 ```
 
 > 2.0 说明：`coin`（怪物币）为固定数值，**不乘挑战倍率**；需要倍率的奖励请用 `money` / `exp`。
+
+### 商城商品（shop.yml，2.1）
+
+怪物币消费入口，购买全流程（价格校验 → 余额检查 → 扣款 → 发货 → 提示）在本插件内完成，**不依赖 CMI 或其他经济插件**：
+
+```yaml
+items:
+  netherite_ingot:
+    display-name: "下界合金锭"
+    price: 20            # 单价（怪物币）；总价 = price × 数量，由服务端计算
+    min-amount: 1        # 单次最少数量
+    max-amount: 64       # 单次最多数量
+    commands:            # 发货命令（控制台执行；%player% / %amount% / %total%）
+      - "give %player% netherite_ingot %amount%"
+```
+
+改完执行 `/exam shop reload`。TrMenu 等 GUI 只需展示 `%examofpve_coin%` 并在按钮里调用 `/exam shop buy <id> <数量>`。
 
 ## 占位符
 
@@ -368,6 +391,8 @@ first-win-rewards:      # 初次通过该考核的额外奖励
 | `%examofpve_stats_<id>_best%` | 某考核最佳用时（秒） |
 | `%examofpve_stats_<id>_best_fmt%` | 某考核最佳用时（`mm:ss`，无记录为"无"） |
 | `%examofpve_stats_<id>_coin_earned%` | 某考核累计通关获得怪物币（2.0） |
+| `%examofpve_coin%` | 怪物币余额（2.1 内置账本；商城 / 悬浮字用） |
+| `%examofpve_coin_earned%` | 全部考核累计通关获得怪物币（2.1） |
 | `%examofpve_total_wins%` | 全考核总通关数（2.0） |
 | `%examofpve_rank_<id>_pos%` | 玩家在某考核排行榜的当前名次（无成绩为空；2.0） |
 

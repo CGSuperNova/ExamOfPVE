@@ -190,6 +190,69 @@ public class DataManager {
         return total;
     }
 
+    // ---------------- 怪物币账本（2.1：内置，不再依赖 CMI） ----------------
+
+    /**
+     * 怪物币余额（data.yml 的 coins.&lt;uuid&gt; 节）。
+     * 账本操作全部在主线程执行（命令/事件回调），单线程下 check-then-set 天然原子。
+     */
+    public long getCoin(UUID playerId) {
+        return data.getLong("coins." + playerId, 0);
+    }
+
+    /**
+     * 增加怪物币（amount 必须为正；奖励发放用）。
+     */
+    public void addCoin(UUID playerId, long amount) {
+        if (amount <= 0) {
+            return;
+        }
+        String path = "coins." + playerId;
+        data.set(path, data.getLong(path, 0) + amount);
+        save();
+    }
+
+    /**
+     * 直接设置怪物币余额（管理命令用；负数视为 0）。
+     */
+    public void setCoin(UUID playerId, long amount) {
+        data.set("coins." + playerId, Math.max(0, amount));
+        save();
+    }
+
+    /**
+     * 扣除怪物币；余额不足时不做任何修改并返回 false（购买扣款用）。
+     */
+    public boolean tryDeductCoin(UUID playerId, long amount) {
+        if (amount <= 0) {
+            return false;
+        }
+        String path = "coins." + playerId;
+        long balance = data.getLong(path, 0);
+        if (balance < amount) {
+            return false;
+        }
+        data.set(path, balance - amount);
+        save();
+        return true;
+    }
+
+    /**
+     * 玩家在全部考核中累计获得的怪物币（历史统计，悬浮字用）。
+     */
+    public long getTotalCoinEarned(UUID playerId) {
+        String base = "stats." + playerId;
+        ConfigurationSection section = data.getConfigurationSection(base);
+        if (section == null) {
+            return 0;
+        }
+        long total = 0;
+        for (String examId : section.getKeys(false)) {
+            total += section.getLong(examId + ".coin-earned", 0);
+        }
+        return total;
+    }
+
     // ---------------- 排行榜 ----------------
 
     private void updateLeaderboard(UUID playerId, String playerName, String examId, double time) {

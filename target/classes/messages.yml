@@ -170,3 +170,26 @@ bossbar-title: "&6{exam}  &f击杀: &a{kills}&f/&a{total}  &7剩余: &e{time}s"
 bossbar-paused: "&e⏸ 已暂停 &7(剩余 &f{seconds}&7s)"
 # 预备阶段的 BossBar 标题，占位符：{seconds}
 bossbar-prep: "&e⏳ 准备阶段 &7({seconds}s 后开始)"
+
+# ---------------- 怪物币（2.1 原生账本） ----------------
+
+coin-balance: "&e怪物币余额：&f{amount} &e枚"
+coin-usage: "&7用法：&f/exam coin &8(查余额) &7| 管理员：&f/exam coin give|take|set <玩家> <数量> &8| &f/exam coin migrate <玩家>"
+coin-admin-give: "&a已给 &f{player} &a发放 &e{amount} &a枚怪物币。"
+coin-admin-take: "&a已从 &f{player} &a扣除 &e{amount} &a枚怪物币。"
+coin-admin-take-fail: "&c扣除失败：&f{player} &c余额不足（当前 &e{balance}&c 枚）。"
+coin-admin-set: "&a已将 &f{player} &a的怪物币余额设为 &e{amount} &a枚。"
+coin-migrate-success: "&a已迁移 &f{player} &a的旧版（CMI）怪物币：&e{amount} &a枚（本次只读取，未改动 CMI）。"
+coin-migrate-none: "&7未能在 CMI 中读取到 &f{player} &7的怪物币数据（可能未玩过或已迁移过）。"
+
+# ---------------- 怪物币商城（2.1 原生） ----------------
+
+shop-usage: "&7用法：&f/exam shop buy <商品ID> [数量] &8| &f/exam shop list &8| 管理员：&f/exam shop reload"
+shop-item-not-found: "&c商品不存在：&f{item} &7（/exam shop list 查看在售）"
+shop-amount-invalid: "&c购买数量非法，本商品允许 &f{min} ~ {max} &7个。"
+shop-insufficient: "&c怪物币不足：本单需要 &e{need} &c枚，你只有 &e{have} &c枚。"
+shop-buy-success: "&a✔ 购买成功：&f{item} &ex{amount} &7(-&e{total} &7怪物币)&a，余额 &e{balance} &a枚"
+shop-list-header: "&6商城在售商品（共 {count} 件）："
+shop-list-entry: "&8- &f{item} &7(id: &f{id}&7) &7单价 &e{price} &7枚 &7· 单次最多 &f{max} &7个"
+shop-list-empty: "&7商城暂无在售商品。"
+shop-reloaded: "&a商城已重载，当前 &e{count} &a件商品。"

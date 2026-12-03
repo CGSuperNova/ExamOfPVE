@@ -6,6 +6,8 @@ import com.examofpve.config.ConfigManager;
 import com.examofpve.config.ExamConfig;
 import com.examofpve.manager.DataManager;
 import com.examofpve.manager.ExamManager;
+import com.examofpve.shop.ShopItemConfig;
+import com.examofpve.shop.ShopParseUtil;
 import org.bukkit.Bukkit;
 import org.bukkit.OfflinePlayer;
 import org.bukkit.command.Command;
@@ -30,7 +32,7 @@ public class ExamCommand implements CommandExecutor, TabCompleter {
 
     private static final List<String> SUBCOMMANDS = List.of(
             "list", "start", "forcestart", "sim", "abort", "reload", "challenges", "challenge",
-            "settings", "top", "stats", "playing", "log");
+            "settings", "top", "stats", "playing", "log", "coin", "shop");
 
     private final ExamOfPVEPlugin plugin;
 
@@ -66,6 +68,8 @@ public class ExamCommand implements CommandExecutor, TabCompleter {
             case "stats" -> stats(sender, args);
             case "playing" -> playing(sender, args);
             case "log" -> log(sender, args);
+            case "coin" -> coin(sender, args);
+            case "shop" -> shop(sender, args);
             default -> cfg.send(sender, "usage");
         }
         return true;
@@ -180,6 +184,10 @@ public class ExamCommand implements CommandExecutor, TabCompleter {
         }
         cfg.reload();
         plugin.getDataManager().reload();
+        // 商城商品随重载一起热更新（2.1）
+        if (plugin.getShopManager() != null) {
+            plugin.getShopManager().reload();
+        }
         // 模拟考核设置随全局配置一起热更新
         if (plugin.getSimSettings() != null) {
             plugin.getSimSettings().reload(cfg.getConfig());
@@ -460,6 +468,182 @@ public class ExamCommand implements CommandExecutor, TabCompleter {
         }
     }
 
+    // ---------------- coin（怪物币账本，2.1 原生，不再依赖 CMI） ----------------
+
+    /**
+     * /exam coin：查询自己余额（玩家）；
+     * /exam coin give|take|set &lt;玩家&gt; &lt;数量&gt;（需 examofpve.admin）；
+     * /exam coin migrate &lt;玩家&gt;：把 CMI usermeta 中的旧余额一次性迁入内置账本
+     * （需 examofpve.admin + PlaceholderAPI，只读不写 CMI）。
+     */
+    private void coin(CommandSender sender, String[] args) {
+        ConfigManager cfg = plugin.getConfigManager();
+        DataManager dm = plugin.getDataManager();
+        if (args.length == 1) {
+            if (!(sender instanceof Player player)) {
+                cfg.send(sender, "only-player");
+                return;
+            }
+            cfg.send(player, "coin-balance", Map.of("amount",
+                    String.valueOf(dm.getCoin(player.getUniqueId()))));
+            return;
+        }
+        String op = args[1].toLowerCase(Locale.ROOT);
+        switch (op) {
+            case "give", "take", "set" -> {
+                if (!sender.hasPermission("examofpve.admin")) {
+                    cfg.send(sender, "no-permission");
+                    return;
+                }
+                if (args.length < 4) {
+                    cfg.send(sender, "coin-usage");
+                    return;
+                }
+                OfflinePlayer target = resolvePlayer(args[2]);
+                if (target == null || !target.hasPlayedBefore()) {
+                    cfg.send(sender, "player-not-found", Map.of("player", args[2]));
+                    return;
+                }
+                long amount = parseNonNegative(args[3]);
+                if (amount < 0) {
+                    cfg.send(sender, "coin-usage");
+                    return;
+                }
+                UUID targetId = target.getUniqueId();
+                String targetName = target.getName() == null ? args[2] : target.getName();
+                switch (op) {
+                    case "give" -> {
+                        dm.addCoin(targetId, amount);
+                        cfg.send(sender, "coin-admin-give", Map.of(
+                                "player", targetName, "amount", String.valueOf(amount)));
+                    }
+                    case "take" -> {
+                        if (dm.tryDeductCoin(targetId, amount)) {
+                            cfg.send(sender, "coin-admin-take", Map.of(
+                                    "player", targetName, "amount", String.valueOf(amount)));
+                        } else {
+                            cfg.send(sender, "coin-admin-take-fail", Map.of(
+                                    "player", targetName,
+                                    "balance", String.valueOf(dm.getCoin(targetId))));
+                        }
+                    }
+                    default -> {
+                        dm.setCoin(targetId, amount);
+                        cfg.send(sender, "coin-admin-set", Map.of(
+                                "player", targetName, "amount", String.valueOf(amount)));
+                    }
+                }
+            }
+            case "migrate" -> {
+                if (!sender.hasPermission("examofpve.admin")) {
+                    cfg.send(sender, "no-permission");
+                    return;
+                }
+                if (args.length < 3) {
+                    cfg.send(sender, "coin-usage");
+                    return;
+                }
+                OfflinePlayer target = resolvePlayer(args[2]);
+                if (target == null || !target.hasPlayedBefore()) {
+                    cfg.send(sender, "player-not-found", Map.of("player", args[2]));
+                    return;
+                }
+                long cmiValue = readLegacyCmiCoin(target);
+                if (cmiValue < 0) {
+                    cfg.send(sender, "coin-migrate-none", Map.of("player", args[2]));
+                    return;
+                }
+                UUID targetId = target.getUniqueId();
+                long current = dm.getCoin(targetId);
+                long imported = Math.max(current, cmiValue);
+                dm.setCoin(targetId, imported);
+                cfg.send(sender, "coin-migrate-success", Map.of(
+                        "player", target.getName() == null ? args[2] : target.getName(),
+                        "amount", String.valueOf(imported)));
+            }
+            default -> cfg.send(sender, "coin-usage");
+        }
+    }
+
+    /**
+     * 通过 PlaceholderAPI 读取旧版 CMI usermeta 中的怪物币余额（一次性迁移用）。
+     * PAPI 或 CMI 占位符不可用时返回 -1；本方法只读，绝不写回 CMI。
+     */
+    private long readLegacyCmiCoin(OfflinePlayer target) {
+        if (Bukkit.getPluginManager().getPlugin("PlaceholderAPI") == null) {
+            return -1;
+        }
+        try {
+            String value = me.clip.placeholderapi.PlaceholderAPI.setPlaceholders(
+                    target, "%cmi_user_metaint_monster_coin%");
+            return ShopParseUtil.parseNonNegative(value);
+        } catch (Exception e) {
+            return -1;
+        }
+    }
+
+    private long parseNonNegative(String raw) {
+        return ShopParseUtil.parseNonNegative(raw);
+    }
+
+    // ---------------- shop（怪物币商城，2.1 原生购买逻辑） ----------------
+
+    /**
+     * /exam shop buy &lt;商品ID&gt; [数量]（玩家，examofpve.shop 默认开启）；
+     * /exam shop list：在售商品一览；/exam shop reload（需 examofpve.admin）。
+     */
+    private void shop(CommandSender sender, String[] args) {
+        ConfigManager cfg = plugin.getConfigManager();
+        if (args.length < 2) {
+            cfg.send(sender, "shop-usage");
+            return;
+        }
+        String op = args[1].toLowerCase(Locale.ROOT);
+        switch (op) {
+            case "buy", "purchase" -> {
+                if (!(sender instanceof Player player)) {
+                    cfg.send(sender, "only-player");
+                    return;
+                }
+                if (!player.hasPermission("examofpve.shop")) {
+                    cfg.send(sender, "no-permission");
+                    return;
+                }
+                if (args.length < 3) {
+                    cfg.send(sender, "shop-usage");
+                    return;
+                }
+                // 核心业务全部在 ShopManager：价格校验/余额检查/扣款/发货/提示
+                plugin.getShopManager().buy(player, args[2], args.length >= 4 ? args[3] : "1");
+            }
+            case "list" -> {
+                List<ShopItemConfig> items = plugin.getShopManager().getItems();
+                if (items.isEmpty()) {
+                    cfg.send(sender, "shop-list-empty");
+                    return;
+                }
+                cfg.send(sender, "shop-list-header", Map.of("count", String.valueOf(items.size())));
+                for (ShopItemConfig item : items) {
+                    cfg.send(sender, "shop-list-entry", Map.of(
+                            "id", item.getId(),
+                            "item", item.getDisplayName(),
+                            "price", String.valueOf(item.getPrice()),
+                            "max", String.valueOf(item.getMaxAmount())));
+                }
+            }
+            case "reload" -> {
+                if (!sender.hasPermission("examofpve.admin")) {
+                    cfg.send(sender, "no-permission");
+                    return;
+                }
+                plugin.getShopManager().reload();
+                cfg.send(sender, "shop-reloaded", Map.of("count",
+                        String.valueOf(plugin.getShopManager().getItems().size())));
+            }
+            default -> cfg.send(sender, "shop-usage");
+        }
+    }
+
     private OfflinePlayer resolvePlayer(String name) {
         Player online = Bukkit.getPlayerExact(name);
         if (online != null) {
@@ -501,9 +685,34 @@ public class ExamCommand implements CommandExecutor, TabCompleter {
             if (sub.equals("settings") || sub.equals("setting")) {
                 return filter(List.of("mob-glow"), args[1]);
             }
+            if (sub.equals("shop")) {
+                return filter(List.of("buy", "list", "reload"), args[1]);
+            }
+            if (sub.equals("coin") && sender.hasPermission("examofpve.admin")) {
+                return filter(List.of("give", "take", "set", "migrate"), args[1]);
+            }
         }
         if (args.length == 3 && sub.equals("challenge")) {
             return filter(List.of("on", "off"), args[2]);
+        }
+        // /exam shop buy <商品ID>
+        if (args.length == 3 && sub.equals("shop")
+                && args[1].equalsIgnoreCase("buy")) {
+            List<String> ids = new ArrayList<>();
+            for (ShopItemConfig item : plugin.getShopManager().getItems()) {
+                ids.add(item.getId());
+            }
+            return filter(ids, args[2]);
+        }
+        // /exam coin give|take|set <玩家>
+        if (args.length == 3 && sub.equals("coin") && sender.hasPermission("examofpve.admin")
+                && (args[1].equalsIgnoreCase("give") || args[1].equalsIgnoreCase("take")
+                || args[1].equalsIgnoreCase("set") || args[1].equalsIgnoreCase("migrate"))) {
+            List<String> names = new ArrayList<>();
+            for (Player online : Bukkit.getOnlinePlayers()) {
+                names.add(online.getName());
+            }
+            return filter(names, args[2]);
         }
         if (args.length == 3 && (sub.equals("settings") || sub.equals("setting"))) {
             return filter(List.of("on", "off"), args[2]);

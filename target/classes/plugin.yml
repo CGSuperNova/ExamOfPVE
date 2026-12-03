@@ -1,5 +1,5 @@
 name: ExamOfPVE
-version: 2.0.1
+version: 2.1.0
 main: com.examofpve.ExamOfPVEPlugin
 api-version: '1.21'
 authors: [ExamOfPVE]
@@ -17,13 +17,16 @@ softdepend:
 commands:
   exam:
     description: ExamOfPVE 主命令
-    usage: /exam <list|start|forcestart|sim|abort|settings|reload>
+    usage: /exam <list|start|forcestart|sim|abort|settings|coin|shop|reload>
     aliases: [examofpve, pveexam]
 
 permissions:
   examofpve.use:
     description: 使用考核命令（list / start / abort / settings）
     default: true
+  examofpve.shop:
+    description: 使用怪物币商城（/exam shop buy / list）
+    default: true
   examofpve.admin:
-    description: 管理考核插件（reload）
+    description: 管理考核插件（reload / coin 管理 / shop reload）
     default: op

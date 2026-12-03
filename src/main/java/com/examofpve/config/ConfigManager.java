@@ -35,7 +35,6 @@ public class ConfigManager {
     private boolean debug = false;
     private List<String> allowedCommandsDuringExam = new ArrayList<>();
     private String voucherCommand = "";       // 点券发放命令模板
-    private String coinCommand = "";          // 怪物币发放命令模板（2.0）
     private int leaderboardSize = 10;         // 排行榜容量（2.0，可扩到 50）
     private int logCapacity = 20;             // 每玩家每考核考核日志条数（2.0）
     private boolean hideClosedInList = false; // 列表中隐藏未开放考核
@@ -129,8 +128,6 @@ public class ConfigManager {
         debug = config.getBoolean("debug", false);
         allowedCommandsDuringExam = config.getStringList("settings.allowed-commands-during-exam");
         voucherCommand = config.getString("settings.voucher-command", "");
-        coinCommand = config.getString("settings.coin-command",
-                "cmi usermeta %player% increment monster_coin %amount%");
         leaderboardSize = Math.max(10, Math.min(50, config.getInt("settings.leaderboard-size", 10)));
         logCapacity = Math.max(5, Math.min(100, config.getInt("settings.log-capacity", 20)));
         hideClosedInList = config.getBoolean("settings.list-hide-closed", false);
@@ -442,10 +439,6 @@ public class ConfigManager {
 
     public String getVoucherCommand() {
         return voucherCommand;
-    }
-
-    public String getCoinCommand() {
-        return coinCommand;
     }
 
     public int getLeaderboardSize() {
