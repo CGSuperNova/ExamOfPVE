@@ -95,7 +95,7 @@ mvn clean package
 
 | 命令 | 说明 | 权限 |
 | --- | --- | --- |
-| `/exam list` | 查看可参加的考核（含开放状态） | `examofpve.use`（默认所有人） |
+| `/exam list` | 查看可参加的考核（含开放状态；不含模拟考核） | `examofpve.use`（默认所有人） |
 | `/exam start <id>` | 开始指定考核（按配置扣除金币费用） | `examofpve.use` |
 | `/exam forcestart <id> [玩家]` | 强制指定玩家开始考核（无视时间段与费用限制；缺省玩家则作用于自己） | `examofpve.admin`（默认 OP） |
 | `/exam sim start <id> [秒数] [god\|nogod]` | 开始模拟考核（练习场：零奖励、命令解禁、可选无敌；ID 须以 `sim-` 前缀开头） | `examofpve.use` |
@@ -417,7 +417,7 @@ items:
 
 | 变量 | 含义 |
 | --- | --- |
-| `%examofpve_available_exams%` | 当前可参加（开放中）的考核 id 列表（逗号分隔，无则空） |
+| `%examofpve_available_exams%` | 当前可参加（开放中）的考核 id 列表（逗号分隔，无则空；不含模拟考核） |
 | `%examofpve_total_playing%` | 所有考核进行中总人数 |
 | `%examofpve_playing_<id>%` | 某考核当前人数 |
 | `%examofpve_open_<id>%` | 某考核是否开放（true/false） |

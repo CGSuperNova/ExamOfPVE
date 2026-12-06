@@ -7,6 +7,41 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.3.2] - 2026-12-06
+
+### Fixed
+
+- **模拟考核不再暴露给玩家**：2.0 把模拟考核注册进了主考核列表，导致
+  `/exam list`、`%examofpve_available_exams%`、`/exam playing` 人数总览、
+  Tab 补全全部出现 `sim-l1-30m` 这类内部 ID。以上出口现在统一按
+  `simulation.id-prefix`（默认 `sim-`）过滤，模拟考核对玩家完全无感知，
+  唯一入口仍是 `/exam sim start`。
+- **堵住绕过口**：此前 `/exam start sim-l1-30m` 会把模拟考核当正式考核运行
+  （不打模拟标记，正常结算统计与排行，可污染排行榜）。普通入口现在直接拒绝
+  并提示使用 `/exam sim start`（新消息键 `sim-start-denied`）。
+
+## [2.3.1] - 2026-12-04
+
+### Added
+
+- **商城 I 类「原版物资」17 项商品上架**（内置 shop.yml）：煤炭块/铜块/铁块/
+  金块/钻石块/绿宝石块/红石块/青金石/下界合金锭/鞘翅/凋零骷髅头颅/
+  不详之瓶（V级）/旋风棒/重锤核心/刷怪笼/附魔金苹果/不死图腾。
+  单价按策划表配置（1~300 怪物币），兑换次数限制统一为每周重置
+  （999/64/3/10/27），限购商品的 `max-amount` 与周限购一致。
+- 新增 `ShopCatalogTest`：从内置 shop.yml 读取 17 项配置，逐项校验单价、
+  限购、周期为 weekly、材质在 Paper 1.21.11 中真实存在（本次测试抓出
+  `OMINOUS_BOTTLE_5` 不存在，已改为 `OMINOUS_BOTTLE` + 数据组件命令发货）。
+
+### Changed
+
+- TrMenu `dungeon-shop.yml` 重做为 17 格商城：单价/上限/本周剩余经 PAPI
+  变量实时显示；单次输入上限与各商品 `max-amount` 对齐；其他五个大分类
+  以 BARRIER 图标预留（II~VI 待策划）。
+- 不详之瓶（V级）用
+  `give %player% minecraft:ominous_bottle[minecraft:ominous_bottle_amplifier=5] %amount%`
+  发货（1.21 的 V 级是数据组件，不是独立材质）。
+
 ## [2.3.0] - 2026-12-03
 
 ### Changed

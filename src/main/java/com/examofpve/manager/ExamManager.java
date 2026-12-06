@@ -161,6 +161,12 @@ public class ExamManager {
             configManager.send(player, "exam-not-found", Map.of("exam", examId));
             return false;
         }
+        // 模拟考核只能经 /exam sim start（带时长覆盖）进入；普通入口按正式考核结算，
+        // 会污染统计与排行，直接拦下（2.3.2）。
+        if (simDurationOverride <= 0 && plugin.getSimSettings().isSimExamId(examId)) {
+            configManager.send(player, "sim-start-denied");
+            return false;
+        }
         if (exam.getOpenWindow() != null && !exam.getOpenWindow().isOpenNow()) {
             if (!force) {
                 configManager.send(player, "exam-window-closed");

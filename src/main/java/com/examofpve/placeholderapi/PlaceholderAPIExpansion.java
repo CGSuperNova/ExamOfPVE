@@ -38,7 +38,7 @@ import java.util.regex.Pattern;
  *   shop_&lt;商品id&gt;_remaining   当前周期剩余可购数量（2.2；= 上限-已购，随购买减少、周期切换回满，无上限 -1）
  *
  * 全局：
- *   available_exams          当前可参加（开放中）的考核 id 列表（逗号分隔，无则空）
+ *   available_exams          当前可参加（开放中）的考核 id 列表（逗号分隔，无则空；不含模拟考核）
  *   total_playing            所有考核进行中总人数
  *   playing_&lt;id&gt;             某考核当前人数
  *   open_&lt;id&gt;               某考核是否开放（true/false）
@@ -198,6 +198,9 @@ public class PlaceholderAPIExpansion extends PlaceholderExpansion {
         if (p.equals("available_exams")) {
             List<String> ids = new ArrayList<>();
             for (ExamConfig exam : plugin.getConfigManager().getExams()) {
+                if (plugin.getSimSettings().isSimExamId(exam.getId())) {
+                    continue; // 模拟考核不进"可参加"列表（2.3.2，玩家无感知）
+                }
                 if (exam.getOpenWindow() == null || exam.getOpenWindow().isOpenNow()) {
                     ids.add(exam.getId());
                 }

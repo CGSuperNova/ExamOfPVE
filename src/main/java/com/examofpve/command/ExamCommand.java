@@ -85,6 +85,9 @@ public class ExamCommand implements CommandExecutor, TabCompleter {
         }
         cfg.send(sender, "exam-list-header");
         for (ExamConfig exam : cfg.getExams()) {
+            if (plugin.getSimSettings().isSimExamId(exam.getId())) {
+                continue; // 模拟考核不进 /exam list（入口为 /exam sim，注册 ID 不对玩家暴露）
+            }
             boolean open = exam.getOpenWindow() == null || exam.getOpenWindow().isOpenNow();
             if (!open && cfg.isHideClosedInList()) {
                 continue; // 配置了隐藏未开放的考核
@@ -395,6 +398,9 @@ public class ExamCommand implements CommandExecutor, TabCompleter {
         }
         cfg.send(sender, "playing-header");
         for (ExamConfig exam : cfg.getExams()) {
+            if (plugin.getSimSettings().isSimExamId(exam.getId())) {
+                continue; // 模拟考核不进人数总览
+            }
             cfg.send(sender, "playing-entry", Map.of(
                     "exam", exam.getDisplayName(),
                     "count", String.valueOf(plugin.getExamManager().countPlaying(exam.getId()))
@@ -690,6 +696,9 @@ public class ExamCommand implements CommandExecutor, TabCompleter {
                     || sub.equals("stats") || sub.equals("playing") || sub.equals("log")) {
                 List<String> ids = new ArrayList<>();
                 for (ExamConfig exam : plugin.getConfigManager().getExams()) {
+                    if (plugin.getSimSettings().isSimExamId(exam.getId())) {
+                        continue; // 模拟考核不进 Tab 补全，避免向玩家暴露内部 ID
+                    }
                     ids.add(exam.getId());
                 }
                 return filter(ids, args[1]);
