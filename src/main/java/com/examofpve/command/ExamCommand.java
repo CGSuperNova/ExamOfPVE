@@ -517,26 +517,36 @@ public class ExamCommand implements CommandExecutor, TabCompleter {
                 }
                 UUID targetId = target.getUniqueId();
                 String targetName = target.getName() == null ? args[2] : target.getName();
+                // 2.3.3：--silent 抑制操作结果消息（供 MythicMobs 掉落等高频自动调用静默使用）。
+                // 权限不足 / 参数错误 / 玩家不存在仍会提示，便于排错；静默只针对执行结果。
+                boolean silent = com.examofpve.util.CoinCommandArgs.isSilent(args);
                 switch (op) {
                     case "give" -> {
                         dm.addCoin(targetId, amount);
-                        cfg.send(sender, "coin-admin-give", Map.of(
-                                "player", targetName, "amount", String.valueOf(amount)));
+                        if (!silent) {
+                            cfg.send(sender, "coin-admin-give", Map.of(
+                                    "player", targetName, "amount", String.valueOf(amount)));
+                        }
                     }
                     case "take" -> {
-                        if (dm.tryDeductCoin(targetId, amount)) {
-                            cfg.send(sender, "coin-admin-take", Map.of(
-                                    "player", targetName, "amount", String.valueOf(amount)));
-                        } else {
-                            cfg.send(sender, "coin-admin-take-fail", Map.of(
-                                    "player", targetName,
-                                    "balance", String.valueOf(dm.getCoin(targetId))));
+                        boolean ok = dm.tryDeductCoin(targetId, amount);
+                        if (!silent) {
+                            if (ok) {
+                                cfg.send(sender, "coin-admin-take", Map.of(
+                                        "player", targetName, "amount", String.valueOf(amount)));
+                            } else {
+                                cfg.send(sender, "coin-admin-take-fail", Map.of(
+                                        "player", targetName,
+                                        "balance", String.valueOf(dm.getCoin(targetId))));
+                            }
                         }
                     }
                     default -> {
                         dm.setCoin(targetId, amount);
-                        cfg.send(sender, "coin-admin-set", Map.of(
-                                "player", targetName, "amount", String.valueOf(amount)));
+                        if (!silent) {
+                            cfg.send(sender, "coin-admin-set", Map.of(
+                                    "player", targetName, "amount", String.valueOf(amount)));
+                        }
                     }
                 }
             }

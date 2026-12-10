@@ -175,7 +175,7 @@ bossbar-prep: "&e⏳ 准备阶段 &7({seconds}s 后开始)"
 # ---------------- 怪物币（2.1 原生账本） ----------------
 
 coin-balance: "&e怪物币余额：&f{amount} &e枚"
-coin-usage: "&7用法：&f/exam coin &8(查余额) &7| 管理员：&f/exam coin give|take|set <玩家> <数量> &8| &f/exam coin migrate <玩家>"
+coin-usage: "&7用法：&f/exam coin &8(查余额) &7| 管理员：&f/exam coin give|take|set <玩家> <数量> [--silent] &8| &f/exam coin migrate <玩家>&7；&8[--silent]&7 为静默发放（不输出执行结果）"
 coin-admin-give: "&a已给 &f{player} &a发放 &e{amount} &a枚怪物币。"
 coin-admin-take: "&a已从 &f{player} &a扣除 &e{amount} &a枚怪物币。"
 coin-admin-take-fail: "&c扣除失败：&f{player} &c余额不足（当前 &e{balance}&c 枚）。"

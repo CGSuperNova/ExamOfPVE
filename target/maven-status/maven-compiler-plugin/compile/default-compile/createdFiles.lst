@@ -1,6 +1,7 @@
 com\examofpve\shop\ShopPurchase$Result.class
 com\examofpve\config\ExamConfig$SpawnPoint.class
 com\examofpve\session\ExamOutcome.class
+com\examofpve\util\CoinCommandArgs.class
 com\examofpve\util\CommandMatcher.class
 com\examofpve\config\ExamConfig.class
 com\examofpve\session\PendingEffects.class
@@ -9,6 +10,7 @@ com\examofpve\mob\MythicMobsService.class
 com\examofpve\shop\ShopPurchase.class
 com\examofpve\manager\ExamManager$1.class
 com\examofpve\shop\ShopLimitPeriod.class
+com\examofpve\util\DirtyFlag.class
 com\examofpve\manager\DataManager$LeaderboardEntry.class
 com\examofpve\shop\ShopPeriod$1.class
 com\examofpve\config\MobPool.class
@@ -44,6 +46,7 @@ com\examofpve\ExamOfPVEPlugin.class
 com\examofpve\sim\SimManager$StartResult.class
 com\examofpve\sim\SimSettings$CommandsMode.class
 com\examofpve\manager\DataManager$ExamLog.class
+com\examofpve\util\SaveIntervals.class
 com\examofpve\util\BlockSnapshot.class
 com\examofpve\command\ExamCommand.class
 com\examofpve\shop\ShopPeriod.class

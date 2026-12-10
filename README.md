@@ -110,7 +110,7 @@ mvn clean package
 | `/exam playing [id]` | 查看某考核（或全部考核）当前进行中人数 | `examofpve.use` |
 | `/exam log <id> [玩家]` | 查看某玩家在某考核的最近 20 次考核记录 | `examofpve.use` |
 | `/exam coin` | 查询自己的怪物币余额（2.1 内置账本） | 无需额外权限 |
-| `/exam coin give\|take\|set <玩家> <数量>` | 怪物币管理（发放 / 扣除 / 设定） | `examofpve.admin` |
+| `/exam coin give\|take\|set <玩家> <数量> [--silent]` | 怪物币管理（发放 / 扣除 / 设定）；`--silent` 静默执行不输出操作结果（2.3.3） | `examofpve.admin` |
 | `/exam coin migrate <玩家>` | 从旧版 CMI 一次性迁入玩家怪物币余额（只读 CMI，不写回） | `examofpve.admin` |
 | `/exam shop buy <商品ID> [数量]` | 购买商城商品（价格校验 / 扣款 / 发货全部内置，商品在 shop.yml） | `examofpve.shop`（默认所有人） |
 | `/exam shop list` | 查看在售商品与单价 | `examofpve.use` |
@@ -279,6 +279,7 @@ settings:
   # 从旧版 CMI 迁移余额：/exam coin migrate <玩家>（一次性，只读 CMI）。
   leaderboard-size: 10              # 排行榜容量（10~50，2.0）
   log-capacity: 20                  # 每玩家每考核日志条数（5~100，2.0）
+  data-save-interval-seconds: 30    # data.yml 定时落盘间隔（5~600，2.3.3；脏标记批量写回）
   list-hide-closed: false             # /exam list 是否隐藏未开放时间的考核
   exam-notifications:                 # 考核开放 / 结束全服公告
     enabled: true                     # 公告总开关
@@ -440,6 +441,7 @@ items:
 - 生物死亡按“任意方式死亡”计入进度；若生物在考核中自行消失（脱战消失等），插件会自动在配置位置重新生成，保证可通关；若生成失败（如 MythicMobs 名称错误），该目标会被豁免并输出警告，避免无法通关。
 - 地图恢复基于“记录考核期间的方块变更”实现，若考核世界被外部插件直接改动物体（未触发方块事件），可能无法完全恢复。建议为考核地图设置专用副本。
 - 挑战在进入考核时生效并结算：生命值减半、脱下护甲在进入时应用、结束（含失败）时恢复；其余挑战（回血、道具、武器、护甲）由事件拦截实现。挑战选择、统计、排行榜与考核日志持久化在 `plugins/ExamOfPVE/data.yml`，可直接备份。
+- **data.yml 落盘（2.3.3）**：数据变更只打脏标记，由定时任务按 `settings.data-save-interval-seconds`（默认 30 秒）批量写回，不再每次杀怪都同步写盘；`/exam reload` 与关服时强制写回一次。若需立即落盘备份，先执行 `/exam reload` 再复制文件。
 - 考核费用在进入时扣除，仅在场地加载失败时退还；失败、终止、退出均不退费。
 - 暂停限制：暂停触发采用"连按次数"（默认三击，`settings.pause-clicks-required`），因为 R/C/X/Z/V 等键位在原版协议中不产生任何服务器事件，无法检测；连按窗口为 `settings.pause-click-window-ms`。暂停期间玩家视角与位置冻结（通过取消移动事件实现），生物关闭 AI（MythicMobs 基于 OnTimer 等非 AI 触发的技能无法被完全阻止）；暂停中仍可输入 `/exam abort` 终止考核。暂停 / 预备冻结时若玩家在空中，插件会临时开启飞行悬浮（`allowFlight` + `flying`）并在解除时还原，避免被服务器判定为飞行踢出。
 - 本场使用过暂停时，结算消息会附带暂停次数；`/exam log` 的每条记录也会标注暂停次数。

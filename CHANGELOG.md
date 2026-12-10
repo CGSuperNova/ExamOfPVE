@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.3.3] - 2026-12-11
+
+### Changed
+
+- **data.yml 落盘改为脏标记 + 定时批量写入**：此前每次怪物币变动（击杀掉落）都同步全量写
+  `data.yml`，高频杀怪时造成大量磁盘 IO。现在所有数据修改只打脏标记，由主线程定时任务按
+  `settings.data-save-interval-seconds`（默认 30 秒，5~600 可配）批量写回；写失败保留标记下周期重试。
+  `/exam reload` 与关服时无条件强制写回一次，不丢数据。新增 `DirtyFlag` / `SaveIntervals` 纯逻辑类与单测。
+- **19 个怪物配置的 556 条发币命令追加 `--silent`**：击杀掉落不再向控制台刷发放确认消息。
+
+### Added
+
+- **`/exam coin give|take|set <玩家> <数量> [--silent]`**：新增可选 `--silent` 参数，静默执行
+  不输出操作结果消息（供 MythicMobs 掉落等高频自动调用使用）。权限不足 / 参数错误 / 玩家不存在
+  仍提示，便于排错。新增 `CoinCommandArgs` 参数解析与单测。
+
 ## [2.3.2] - 2026-12-06
 
 ### Fixed

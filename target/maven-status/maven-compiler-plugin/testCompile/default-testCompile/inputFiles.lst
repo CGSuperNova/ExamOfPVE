@@ -11,4 +11,7 @@ D:\Code_Collection\Code_Collection\Server_configuration\Dungeon_System\ExamOfPVE
 D:\Code_Collection\Code_Collection\Server_configuration\Dungeon_System\ExamOfPVE\codes\src\test\java\com\examofpve\shop\ShopCatalogTest.java
 D:\Code_Collection\Code_Collection\Server_configuration\Dungeon_System\ExamOfPVE\codes\src\test\java\com\examofpve\shop\ShopPurchaseTest.java
 D:\Code_Collection\Code_Collection\Server_configuration\Dungeon_System\ExamOfPVE\codes\src\test\java\com\examofpve\sim\SimSettingsTest.java
+D:\Code_Collection\Code_Collection\Server_configuration\Dungeon_System\ExamOfPVE\codes\src\test\java\com\examofpve\util\CoinCommandArgsTest.java
 D:\Code_Collection\Code_Collection\Server_configuration\Dungeon_System\ExamOfPVE\codes\src\test\java\com\examofpve\util\CommandMatcherTest.java
+D:\Code_Collection\Code_Collection\Server_configuration\Dungeon_System\ExamOfPVE\codes\src\test\java\com\examofpve\util\DirtyFlagTest.java
+D:\Code_Collection\Code_Collection\Server_configuration\Dungeon_System\ExamOfPVE\codes\src\test\java\com\examofpve\util\SaveIntervalsTest.java

@@ -3,6 +3,7 @@ package com.examofpve.manager;
 import com.examofpve.ExamOfPVEPlugin;
 import com.examofpve.config.ChallengeConfig;
 import com.examofpve.session.PendingEffects;
+import com.examofpve.util.DirtyFlag;
 import org.bukkit.GameMode;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.file.YamlConfiguration;
@@ -35,6 +36,8 @@ public class DataManager {
     private int leaderboardSize = 10;
     /** 每玩家每考核的考核日志条数（settings.log-capacity）。 */
     private int logCapacity = 20;
+    /** 2.3.3：未落盘变更标记。写盘由定时批量任务 / 关闭钩子统一触发。 */
+    private final DirtyFlag dirty = new DirtyFlag();
 
     public DataManager(ExamOfPVEPlugin plugin) {
         this.plugin = plugin;
@@ -42,6 +45,8 @@ public class DataManager {
     }
 
     public void reload() {
+        // 重载会重新从磁盘读入 data.yml，先把尚未落盘的变更写回，避免丢失
+        flush();
         file = new File(plugin.getDataFolder(), "data.yml");
         data = YamlConfiguration.loadConfiguration(file);
         // 同步全局容量设置（ConfigManager 在 onEnable / /exam reload 中先于本方法完成解析）
@@ -50,10 +55,42 @@ public class DataManager {
             this.logCapacity = Math.max(5, Math.min(100, plugin.getConfigManager().getLogCapacity()));
         }
         if (!file.exists()) {
-            save();
+            save(); // 首次创建文件：直接落盘，标记无争议
+        }
+        dirty.clear(); // 刚从磁盘读入，视为干净状态
+    }
+
+    /**
+     * 2.3.3：标记数据已变更，由定时批量落盘统一写回，不再每次变更都同步写盘。
+     * 所有数据修改方法调用本方法替代旧的 save()。
+     */
+    public void markDirty() {
+        dirty.mark();
+    }
+
+    /**
+     * 2.3.3：把未落盘的变更写回 data.yml。仅在有脏标记时实际写盘。
+     * 写失败时保留脏标记，下一个周期自动重试。
+     *
+     * @return 本次是否实际写入了磁盘
+     */
+    public boolean flush() {
+        if (!dirty.consume()) {
+            return false;
+        }
+        try {
+            data.save(file);
+            return true;
+        } catch (Exception e) {
+            dirty.mark(); // 写失败，保留标记以便下个周期重试
+            plugin.getLogger().warning("保存 data.yml 失败：" + e.getMessage());
+            return false;
         }
     }
 
+    /**
+     * 立即写盘（不受脏标记约束）。仅用于首次创建文件等少数场景。
+     */
     public void save() {
         try {
             data.save(file);
@@ -87,7 +124,7 @@ public class DataManager {
             list.add(canonical);
         }
         data.set(path, list);
-        save();
+        markDirty();
     }
 
     // ---------------- 个人设置 ----------------
@@ -101,7 +138,7 @@ public class DataManager {
 
     public void setBooleanSetting(UUID playerId, String key, boolean value) {
         data.set("player-settings." + playerId + "." + key, value);
-        save();
+        markDirty();
     }
 
     /**
@@ -133,7 +170,7 @@ public class DataManager {
         }
         String path = "stats." + playerId + "." + examId + ".coin-earned";
         data.set(path, data.getLong(path, 0) + amount);
-        save();
+        markDirty();
     }
 
     public ExamStats getStats(UUID playerId, String examId) {
@@ -170,7 +207,7 @@ public class DataManager {
             }
             updateLeaderboard(playerId, playerName, examId, best);
         }
-        save();
+        markDirty();
         return firstWin;
     }
 
@@ -209,7 +246,7 @@ public class DataManager {
         }
         String path = "coins." + playerId;
         data.set(path, data.getLong(path, 0) + amount);
-        save();
+        markDirty();
     }
 
     /**
@@ -217,7 +254,7 @@ public class DataManager {
      */
     public void setCoin(UUID playerId, long amount) {
         data.set("coins." + playerId, Math.max(0, amount));
-        save();
+        markDirty();
     }
 
     /**
@@ -233,7 +270,7 @@ public class DataManager {
             return false;
         }
         data.set(path, balance - amount);
-        save();
+        markDirty();
         return true;
     }
 
@@ -281,7 +318,7 @@ public class DataManager {
                 }
             }
         }
-        save();
+        markDirty();
     }
 
     // ---------------- 排行榜 ----------------
@@ -361,7 +398,7 @@ public class DataManager {
             list.remove(list.size() - 1);
         }
         data.set(path, list);
-        save();
+        markDirty();
     }
 
     /**
@@ -427,7 +464,7 @@ public class DataManager {
             data.set(base + ".allow-flight", effects.allowFlight());
         }
         data.set(base + ".saved-at", System.currentTimeMillis());
-        save();
+        markDirty();
     }
 
     /**
@@ -480,7 +517,7 @@ public class DataManager {
                 ? data.getBoolean(base + ".allow-flight") : null;
 
         data.set(base, null);
-        save();
+        markDirty();
         return new PendingEffects(armor, gameMode, maxHealth, allowFlight);
     }
 }

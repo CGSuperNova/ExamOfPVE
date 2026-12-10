@@ -37,6 +37,7 @@ public class ConfigManager {
     private String voucherCommand = "";       // 点券发放命令模板
     private int leaderboardSize = 10;         // 排行榜容量（2.0，可扩到 50）
     private int logCapacity = 20;             // 每玩家每考核考核日志条数（2.0）
+    private int dataSaveIntervalSeconds = com.examofpve.util.SaveIntervals.DEFAULT_SECONDS; // 2.3.3 定时落盘间隔
     private boolean hideClosedInList = false; // 列表中隐藏未开放考核
     private double voidY = -64.0;             // 虚空传送 Y 阈值
     private boolean pauseEnabled = true;      // 考核暂停开关
@@ -130,6 +131,8 @@ public class ConfigManager {
         voucherCommand = config.getString("settings.voucher-command", "");
         leaderboardSize = Math.max(10, Math.min(50, config.getInt("settings.leaderboard-size", 10)));
         logCapacity = Math.max(5, Math.min(100, config.getInt("settings.log-capacity", 20)));
+        dataSaveIntervalSeconds = com.examofpve.util.SaveIntervals.clampSeconds(
+                config.getInt("settings.data-save-interval-seconds", com.examofpve.util.SaveIntervals.DEFAULT_SECONDS));
         hideClosedInList = config.getBoolean("settings.list-hide-closed", false);
         voidY = config.getDouble("settings.void-teleport-y", -64.0);
         pauseEnabled = config.getBoolean("settings.pause-enabled", true);
@@ -447,6 +450,11 @@ public class ConfigManager {
 
     public int getLogCapacity() {
         return logCapacity;
+    }
+
+    /** 2.3.3：data.yml 定时批量落盘间隔（秒，已夹取到 5~600）。 */
+    public int getDataSaveIntervalSeconds() {
+        return dataSaveIntervalSeconds;
     }
 
     /**

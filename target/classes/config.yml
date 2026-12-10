@@ -39,6 +39,11 @@ settings:
   # 每玩家每考核保留的考核日志条数（5~100）。（2.0 新增）
   log-capacity: 20
 
+  # data.yml 定时落盘间隔（秒，5~600，默认 30）。（2.3.3 新增）
+  # 数据变更只标记"脏"，由定时任务按此间隔批量写回，避免每次杀怪都同步写盘。
+  # 关服 / /exam reload 时会强制写回一次，不会丢失；调小更耐用但写盘更频繁。
+  data-save-interval-seconds: 30
+
   # /exam list 中是否隐藏未到开放时间的考核
   # （false = 全部显示，未开放的标注"未开放"；true = 不显示未开放的考核）
   list-hide-closed: false
