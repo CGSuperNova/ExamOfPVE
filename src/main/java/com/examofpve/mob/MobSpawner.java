@@ -175,6 +175,11 @@ public class MobSpawner {
                 && type != Material.POWDER_SNOW;
     }
 
+    /** 2.4.0：供怪物重置的 3×3×2 净空判定复用同一套"可站立"规则。 */
+    public static boolean isOpenBlock(Block block) {
+        return block != null && isOpen(block);
+    }
+
     private Location randomRegionLocation(MobRegion region, World world) {
         int x = ThreadLocalRandom.current().nextInt(region.getMinX(), region.getMaxX() + 1);
         int z = ThreadLocalRandom.current().nextInt(region.getMinZ(), region.getMaxZ() + 1);

@@ -14,6 +14,9 @@ not-in-exam: "&c你当前没有正在进行中的考核。"
 player-not-found: "&c找不到玩家：&e{player}"
 
 exam-not-found: "&c找不到考核：&e{exam}"
+# 2.3.4：进入权限不足。{requirement} 优先为 permission-description（权限介绍），
+# 未配置时才是具体权限节点名；{exam} 为考核显示名。
+exam-no-permission: "&c你没有进入 &e{exam} &c的权限（需要：&e{requirement}&c）。"
 exam-already-running: "&c你已经在进行考核了，无法再次开始。"
 exam-finishing: "&c上一场考核正在收尾，请稍候再开始新的考核。"
 exam-window-closed: "&c该考核当前不在开放时间内。"
@@ -161,6 +164,21 @@ sim-usage-1: "&8[&b模拟&8] &7/exam sim start <考核ID> [秒数] [god|nogod]"
 sim-usage-2: "&8[&b模拟&8] &7/exam sim queue &7查看排队"
 sim-usage-3: "&8[&b模拟&8] &7例：&f/exam sim start sim-l1-30m 1800 god"
 
+# ---------------- 2.4.0 冷却 / 世界准备 / 怪物重置 ----------------
+
+# 正式考核冷却（{seconds} = 剩余秒数）
+exam-cooldown: "&c冷却中：还需 &e{seconds} &c秒才能再次参加正式考核。"
+sim-cooldown: "&8[&b模拟&8] &c冷却中：还需 &e{seconds} &c秒才能再次参加模拟考核。"
+
+# /exam reset：场上怪物随机重排（保留血量/名称/状态）
+reset-not-in-exam: "&c只能在考核中使用 /exam reset。"
+reset-disabled: "&c怪物重置功能未启用。"
+reset-unavailable: "&c当前考核阶段不可重置怪物（准备中 / 已暂停 / 已结束）。"
+reset-cooldown: "&c重置冷却中：还需 &e{seconds} &c秒。"
+reset-failed: "&c重置失败：找不到考核世界。"
+reset-success: "&a已将场上 &e{moved} &a只怪物重新随机分布（保留 &f{kept} &a只原位，&f{failed} &a只失败）。"
+reset-idle-prompt: "&7已 &e{seconds} &7秒未受到攻击，怪物可能卡在封闭区域。&a[点击此处重新随机分布怪物 /exam reset]"
+
 reload-success: "&a配置已重新加载。"
 
 usage: "&7用法：&f/exam list &8| &f/exam start <id> &8| &f/exam forcestart <id> [玩家] &8| &f/exam sim start <id> [秒数] [god|nogod] &8| &f/exam abort &8| &f/exam challenges &8| &f/exam challenge <id> [on|off] &8| &f/exam settings [mob-glow] [on|off] &8| &f/exam top <id> &8| &f/exam stats <id> [玩家] &8| &f/exam playing [id] &8| &f/exam log <id> [玩家] &8| &f/exam reload"
@@ -175,7 +193,9 @@ bossbar-prep: "&e⏳ 准备阶段 &7({seconds}s 后开始)"
 # ---------------- 怪物币（2.1 原生账本） ----------------
 
 coin-balance: "&e怪物币余额：&f{amount} &e枚"
-coin-usage: "&7用法：&f/exam coin &8(查余额) &7| 管理员：&f/exam coin give|take|set <玩家> <数量> [--silent] &8| &f/exam coin migrate <玩家>&7；&8[--silent]&7 为静默发放（不输出执行结果）"
+coin-usage: "&7用法：&f/exam coin &8(查余额) &7| &f/exam coin query <玩家> &8(查他人，可配为仅管理员) &7| 管理员：&f/exam coin give|take|set <玩家> <数量> [--silent] [--force] &8| &f/exam coin migrate <玩家>&7；&8[--silent]&7 静默发放，&8[--force]&7 覆盖无敌模拟禁币"
+coin-query: "&e玩家 &f{player} &e的怪物币余额：&f{amount} &e枚"
+coin-blocked-god-sim: "&7[&b怪物币&7] &c玩家 &f{player} &c处于无敌模拟考核中，不获得怪物币（管理员可加 --force 强制发放）。"
 coin-admin-give: "&a已给 &f{player} &a发放 &e{amount} &a枚怪物币。"
 coin-admin-take: "&a已从 &f{player} &a扣除 &e{amount} &a枚怪物币。"
 coin-admin-take-fail: "&c扣除失败：&f{player} &c余额不足（当前 &e{balance}&c 枚）。"

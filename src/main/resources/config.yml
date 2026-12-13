@@ -89,20 +89,63 @@ settings:
   # 怪物不会生成，倒计时结束才正式开始考核（计时与刷怪均从结束后起算）。0 = 关闭。
   prep-time-seconds: 5
 
+  # ---- 2.4.0 新增（全部可选，旧配置 reload 时自动补默认值） ----
+  # 开考世界标准化：每次开考统一处理难度 / 残留生物 / 回血 / 挖掘掉落。
+  world-preparation:
+    set-difficulty-hard: true       # 开考将世界难度设为困难
+    restore-difficulty-on-end: false # 结束后是否还原原难度（默认不还原，省一次写盘）
+    clear-mobs-on-start: true       # 清除上一场残留生物（Mob 生物，保留盔甲架等装饰，不误清新刷的考核怪）
+    heal-player-on-start: true      # 应用挑战效果后回满玩家生命（HALF_HEALTH 下回满减半后的上限）
+    suppress-block-drops: true      # 考核世界挖掘不掉落物品/经验（即使 allow-break=true）
+
+  # 正式考核冷却（秒）：单次正式考核结束后多久才能再次参加正式考核。0 = 关闭。
+  # 模拟考核冷却在下方 simulation.cooldown-seconds 单独配置，两者互不干扰。
+  # 单个考核可在其 Exams/<id>.yml 中用 cooldown-seconds 覆盖本值。
+  cooldown:
+    formal-seconds: 300             # 默认 5 分钟
+
+  # /exam coin query <玩家> 是否对普通玩家开放（D5）。false = 仅管理员可查他人余额。
+  coin-query-public: true
+
+  # /exam reset 场上怪物随机重排（应对怪物卡在封闭区域无法攻击）。
+  reset:
+    enabled: true                   # 总开关
+    idle-prompt-seconds: 30         # 连续多少秒未受任何伤害时，发送可点击的 reset 提示（>=5）
+    cooldown-seconds: 30            # 两次 reset 之间的最小间隔（D7：无次数上限，仅冷却；0 = 不限制）
+    clearance-radius: 1             # 取点的水平净空半径（1 = 检查 3×3×2；0~2）
+
 # ----------------------------------------------------------------
 #  挑战类型与奖励倍率（全局）
 #  玩家可在考核前通过 /exam challenge <id> on|off 开启，多个挑战的
 #  倍率相乘叠加（如两个 x1.2 叠加为 x1.44），并乘到金币与经验奖励上。
 # ----------------------------------------------------------------
+# 挑战倍率与显示名（2.3.4 起 name 可自定义；旧写法 "id: 倍率数字" 仍自动兼容，
+# 显示名回退为内置中文。修改后 /exam reload 生效）。
 challenges:
-  half-health: 1.4            # 生命值减半
-  double-mobs: 1.7            # 怪物数量x2
-  no-natural-regen: 1.7       # 禁止自然回血
-  no-regen: 3.2               # 禁止任意形式回血（金苹果/药水等也不可）
-  no-vanilla-tools: 1.5       # 禁用原版辅助道具（不死图腾/末影珍珠/鞘翅+烟花/药水）
-  half-time: 2.0              # 考核限定时间减半
-  no-weapon: 2.0              # 不允许使用剑、斧、重锤和矛
-  no-armor: 5.0               # 不允许穿戴护甲
+  half-health:
+    name: "生命值减半"
+    multiplier: 1.4
+  double-mobs:
+    name: "怪物数量x2"
+    multiplier: 1.7
+  no-natural-regen:
+    name: "禁止自然回血"
+    multiplier: 1.7
+  no-regen:
+    name: "禁止任意形式回血"
+    multiplier: 3.2           # 金苹果/药水等也不可
+  no-vanilla-tools:
+    name: "禁用原版辅助道具"
+    multiplier: 1.5           # 不死图腾/末影珍珠/鞘翅+烟花/药水
+  half-time:
+    name: "考核时间减半"
+    multiplier: 2.0
+  no-weapon:
+    name: "禁用武器（剑/斧/重锤/矛）"
+    multiplier: 2.0
+  no-armor:
+    name: "不允许穿戴护甲"
+    multiplier: 5.0
 
 # ----------------------------------------------------------------
 #  模拟考核（2.0 原生支持）
@@ -125,6 +168,8 @@ simulation:
   id-prefix: "sim-"          # 只有该前缀的考核才被当模拟考核（防绕过奖励）
   # 模拟考核中的命令放行模式：all = 完全解禁（默认）；whitelist = 仍按白名单拦截
   allowed-commands-mode: all
+  # 2.4.0 R5：模拟考核冷却（秒），与正式考核冷却相互独立，默认 5 分钟。0 = 关闭。
+  cooldown-seconds: 300
 
 # ----------------------------------------------------------------
 #  考核与怪物池已拆分到独立文件：

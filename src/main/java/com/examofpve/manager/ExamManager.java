@@ -8,6 +8,7 @@ import com.examofpve.config.ExamConfig;
 import com.examofpve.config.MobDefinition;
 import com.examofpve.config.MobSpawnConfig;
 import com.examofpve.config.RewardConfig;
+import com.examofpve.config.V240Settings;
 import com.examofpve.economy.EconomyService;
 import com.examofpve.mob.MobSpawner;
 import com.examofpve.session.ExamOutcome;
@@ -15,6 +16,7 @@ import com.examofpve.session.ExamSession;
 import com.examofpve.session.PendingEffects;
 import org.bukkit.Bukkit;
 import org.bukkit.Color;
+import org.bukkit.Difficulty;
 import org.bukkit.FireworkEffect;
 import org.bukkit.Location;
 import org.bukkit.Sound;
@@ -26,6 +28,7 @@ import org.bukkit.entity.FallingBlock;
 import org.bukkit.entity.Firework;
 import org.bukkit.entity.Item;
 import org.bukkit.entity.LivingEntity;
+import org.bukkit.entity.Mob;
 import org.bukkit.entity.Player;
 import org.bukkit.entity.Projectile;
 import org.bukkit.entity.TNTPrimed;
@@ -167,6 +170,24 @@ public class ExamManager {
             configManager.send(player, "sim-start-denied");
             return false;
         }
+        // 2.3.4：单场考核进入权限。forcestart（管理员强制）绕过；
+        // 提示优先显示 permission-description，未配置才显示权限节点名。
+        if (!force && exam.requiresPermission()
+                && !player.hasPermission(exam.getRequiredPermission())) {
+            configManager.send(player, "exam-no-permission", Map.of(
+                    "exam", exam.getDisplayName(),
+                    "requirement", exam.getPermissionHint()));
+            return false;
+        }
+        // 2.4.0 R5：正式考核冷却。forcestart 绕过；模拟入口以 force=true 调用，
+        // 因此不会误触正式冷却（反之模拟冷却也只在 SimManager.request 检查）。
+        if (!force && plugin.getCooldownManager() != null) {
+            int remaining = plugin.getCooldownManager().remainingFormal(player.getUniqueId());
+            if (remaining > 0) {
+                configManager.send(player, "exam-cooldown", Map.of("seconds", String.valueOf(remaining)));
+                return false;
+            }
+        }
         if (exam.getOpenWindow() != null && !exam.getOpenWindow().isOpenNow()) {
             if (!force) {
                 configManager.send(player, "exam-window-closed");
@@ -241,6 +262,7 @@ public class ExamManager {
             session.setSimulation(true);
             session.setSimDurationSeconds(simDurationOverride);
         }
+        session.setForceStarted(force);
         sessions.put(player.getUniqueId(), session);
         sessionByWorld.put(worldName, session);
 
@@ -274,6 +296,8 @@ public class ExamManager {
 
         // 清理上一场可能遗留的掉落物 / 弹射物等临时实体
         clearArenaEntities(world);
+        // 2.4.0 R1：世界标准化（困难 / 清残留生物），须在刷怪之前完成
+        prepareArena(world, session);
 
         Location spawn = session.getExam().resolveSpawn(world);
         session.setSpawnLocation(spawn);
@@ -281,6 +305,8 @@ public class ExamManager {
 
         // 应用挑战效果（生命值减半 / 脱下护甲）与游戏模式
         session.applyChallenges();
+        // 回血放在挑战之后：HALF_HEALTH 下回满的是减半后的上限（D2 仅回生命）
+        healPlayerOnStart(player);
         session.applyGameMode();
 
         session.getBossBar().addPlayer(player);
@@ -292,6 +318,47 @@ public class ExamManager {
             return;
         }
         beginExam(session);
+    }
+
+    /**
+     * 2.4.0 R1：开考世界标准化。发生在 scheduleMobs 之前，不会误清新刷的考核怪。
+     */
+    private void prepareArena(World world, ExamSession session) {
+        V240Settings settings = configManager.getV240();
+        if (settings.setDifficultyHard()) {
+            session.setOriginalDifficulty(world.getDifficulty());
+            world.setDifficulty(Difficulty.HARD);
+        }
+        if (settings.clearMobsOnStart()) {
+            clearArenaMobs(world);
+        }
+    }
+
+    /**
+     * 清除上一场残留的生物。用 Mob 而非 LivingEntity，以保留盔甲架 / 展示框 / 画等地图装饰（D1）。
+     * 移除前解除归属，避免误触发击杀进度。
+     */
+    private void clearArenaMobs(World world) {
+        for (LivingEntity entity : new ArrayList<>(world.getLivingEntities())) {
+            if (!shouldClearEntity(entity, entity instanceof Player)) {
+                continue;
+            }
+            entityOwner.remove(entity.getUniqueId());
+            entity.remove();
+        }
+    }
+
+    /** 纯判定：生物（非玩家）才清，盔甲架等装饰实体保留。 */
+    static boolean shouldClearEntity(Entity entity, boolean isPlayer) {
+        return entity instanceof org.bukkit.entity.Mob && !isPlayer;
+    }
+
+    private void healPlayerOnStart(Player player) {
+        if (!configManager.getV240().healPlayerOnStart() || player == null
+                || !player.isOnline() || player.isDead()) {
+            return;
+        }
+        player.setHealth(player.getMaxHealth());
     }
 
     /**
@@ -375,11 +442,35 @@ public class ExamManager {
             remaining[0]--;
             session.updateBossBar(remaining[0]);
             warnTimeLeft(session, remaining[0]);
+            promptResetIfIdle(session);
             if (remaining[0] <= 0) {
                 endExam(session, ExamOutcome.TIMEOUT, true);
             }
         }, 20L, 20L);
         session.addTask(task);
+    }
+
+    /**
+     * 2.4.0 R4：连续一段时间未受到任何伤害时，发一条可点击的 /exam reset 提示。
+     * 受击会由 PlayerListener 刷新时间戳并清除本轮已询问标记。
+     */
+    private void promptResetIfIdle(ExamSession session) {
+        V240Settings settings = configManager.getV240();
+        if (!settings.resetEnabled()) {
+            return;
+        }
+        Player player = session.getPlayer();
+        if (player == null || !player.isOnline() || session.isPaused() || session.isInPrep()) {
+            return;
+        }
+        long now = System.currentTimeMillis();
+        if (!session.shouldPromptIdle(now, settings.resetIdlePromptSeconds() * 1000L)) {
+            return;
+        }
+        session.markResetPrompted();
+        configManager.sendClickable(player, "reset-idle-prompt",
+                Map.of("seconds", String.valueOf(settings.resetIdlePromptSeconds())),
+                "/exam reset");
     }
 
     /**
@@ -727,6 +818,30 @@ public class ExamManager {
         }
         boolean success = outcome == ExamOutcome.SUCCESS;
         session.cancelTasks();
+
+        // 2.4.0 R5：写入考核冷却（正式/模拟独立，管理员 forcestart 不写正式冷却）。
+        // 放在最前，确保退出/死亡/超时/中止/错误等所有结束路径都覆盖。
+        // 注意：模拟考核内部始终以 force=true 调用 startExam（跳过时段/费用），
+        // 因此 isForceStarted 不能用于模拟——D10 的"绕过且不写"只针对正式考核。
+        if (plugin.getCooldownManager() != null) {
+            if (session.isSimulation()) {
+                plugin.getCooldownManager().markSim(session.getPlayerId(),
+                        V240Settings.parseSimCooldownSeconds(configManager.getConfig()));
+            } else if (!session.isForceStarted()) {
+                int seconds = session.getExam().getCooldownSeconds() >= 0
+                        ? session.getExam().getCooldownSeconds()
+                        : configManager.getV240().formalCooldownSeconds();
+                plugin.getCooldownManager().markFormal(session.getPlayerId(), seconds);
+            }
+        }
+
+        // 2.4.0 R1（D3）：如配置要求，卸载世界前还原开考前的难度。
+        if (configManager.getV240().restoreDifficultyOnEnd() && session.getOriginalDifficulty() != null) {
+            World difficultyWorld = Bukkit.getWorld(session.getWorldName());
+            if (difficultyWorld != null) {
+                difficultyWorld.setDifficulty(session.getOriginalDifficulty());
+            }
+        }
 
         // 玩家中途退出时，部分效果可能因离线无法立即写回：先留存快照，待下次进入时补做。
         // 死亡重生时也留一份，防止在重生事件期间写回装备/属性不生效。

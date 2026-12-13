@@ -105,6 +105,11 @@ public class WorldProtectionListener implements Listener {
             event.setCancelled(true);
             return;
         }
+        // 2.4.0 R1：考核世界挖掘不允许掉落物品/经验（允许挖掘时也只改变方块，不发战利品）。
+        if (plugin.getConfigManager().getV240().suppressBlockDrops()) {
+            event.setDropItems(false);
+            event.setExpToDrop(0);
+        }
         session.recordBlockChange(block);
     }
 

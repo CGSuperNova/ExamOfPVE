@@ -7,7 +7,9 @@ import com.examofpve.config.MobDefinition;
 import com.examofpve.config.MobSpawnConfig;
 import com.examofpve.util.BlockKey;
 import com.examofpve.util.BlockSnapshot;
+import com.examofpve.util.IdleTracker;
 import org.bukkit.Bukkit;
+import org.bukkit.Difficulty;
 import org.bukkit.GameMode;
 import org.bukkit.Location;
 import org.bukkit.Sound;
@@ -106,6 +108,19 @@ public class ExamSession {
     private boolean simulation = false;
     /** 模拟考核请求时长（秒）；0 表示使用 exam 配置的 time-limit。 */
     private int simDurationSeconds = 0;
+    /** 2.4.0：模拟是否启用无敌（无敌模拟不得获得怪物币）。 */
+    private boolean simGod = false;
+
+    // ---- 2.4.0 其余会话状态 ----
+    /** 开考前的世界难度；仅在配置要求结束还原时有意义。 */
+    private Difficulty originalDifficulty;
+    /** 最近一次受到伤害的时间（毫秒）；用于 30 秒未受击询问。 */
+    private long lastDamageTakenMillis = 0;
+    private boolean resetPrompted = false;
+    /** 最近一次 /exam reset 时间（毫秒）；两次之间至少间隔配置的秒数。 */
+    private long lastResetMillis = 0;
+    /** 管理员 forcestart：绕过且不写入正式考核冷却。 */
+    private boolean forceStarted = false;
 
     public ExamSession(ExamOfPVEPlugin plugin, Player player, ExamConfig exam, String worldName,
                        Set<String> challenges, double multiplier, int timeLimitSeconds, int totalToKill) {
@@ -151,6 +166,9 @@ public class ExamSession {
      */
     public void markStarted() {
         this.startTimeMillis = System.currentTimeMillis();
+        if (lastDamageTakenMillis <= 0) {
+            lastDamageTakenMillis = startTimeMillis;
+        }
     }
 
     public boolean isDeathHandled() {
@@ -791,6 +809,60 @@ public class ExamSession {
 
     public void setSimDurationSeconds(int simDurationSeconds) {
         this.simDurationSeconds = simDurationSeconds;
+    }
+
+    /** 2.4.0：模拟是否显式请求了无敌。 */
+    public boolean isGodEnabled() {
+        return simGod;
+    }
+
+    public void setGodEnabled(boolean god) {
+        this.simGod = god;
+    }
+
+    // ---------------- 2.4.0 世界准备 / 重置 / 冷却辅助 ----------------
+
+    public Difficulty getOriginalDifficulty() {
+        return originalDifficulty;
+    }
+
+    public void setOriginalDifficulty(Difficulty difficulty) {
+        this.originalDifficulty = difficulty;
+    }
+
+    /** 受到任意未被取消的伤害时刷新（D8：包含环境伤害）。 */
+    public void refreshDamageTaken(long now) {
+        this.lastDamageTakenMillis = now;
+        this.resetPrompted = false;
+    }
+
+    public long getLastDamageTakenMillis() {
+        return lastDamageTakenMillis;
+    }
+
+    /** 是否应当就"怪物卡住"发出一次重置询问。 */
+    public boolean shouldPromptIdle(long now, long thresholdMillis) {
+        return IdleTracker.shouldPrompt(now, lastDamageTakenMillis, resetPrompted, thresholdMillis);
+    }
+
+    public void markResetPrompted() {
+        this.resetPrompted = true;
+    }
+
+    public long getLastResetMillis() {
+        return lastResetMillis;
+    }
+
+    public void setLastResetMillis(long lastResetMillis) {
+        this.lastResetMillis = lastResetMillis;
+    }
+
+    public boolean isForceStarted() {
+        return forceStarted;
+    }
+
+    public void setForceStarted(boolean forceStarted) {
+        this.forceStarted = forceStarted;
     }
 
     private void freezeMobs(boolean freeze) {

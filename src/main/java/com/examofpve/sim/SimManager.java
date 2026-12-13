@@ -67,6 +67,16 @@ public final class SimManager {
             return StartResult.DENIED;
         }
 
+        // 2.4.0 R5：模拟考核独立冷却（只拦模拟入口，不影响正式考核）。
+        if (plugin.getCooldownManager() != null) {
+            int remaining = plugin.getCooldownManager().remainingSim(player.getUniqueId());
+            if (remaining > 0) {
+                plugin.getConfigManager().send(player, "sim-cooldown",
+                        Map.of("seconds", String.valueOf(remaining)));
+                return StartResult.DENIED;
+            }
+        }
+
         // 时长夹取：上限 60 分钟（3600s），下限取配置。
         int seconds = clampDuration(requestedSeconds);
 
@@ -120,6 +130,9 @@ public final class SimManager {
         ExamSession session = plugin.getExamManager().getSession(player.getUniqueId());
         if (session != null) {
             activeSim.put(player.getUniqueId(), session);
+            // 2.4.0 R2：把无敌标记写入会话，供发币闸门（ExaminCommand.coin give）判定。
+            // 必须在任何击杀发生前设置，故紧跟 startExam 之后。
+            session.setGodEnabled(req.god());
         }
 
         if (req.god()) {

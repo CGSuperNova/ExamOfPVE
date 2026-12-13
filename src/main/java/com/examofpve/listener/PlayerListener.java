@@ -153,6 +153,10 @@ public class PlayerListener implements Listener {
         if (session == null) {
             return;
         }
+        // 2.4.0 R4（D8：任意非取消伤害都算受击）：刷新"最近受击时间"并复位闲置询问标记。
+        if (event.getFinalDamage() > 0) {
+            session.refreshDamageTaken(System.currentTimeMillis());
+        }
         List<Integer> thresholds = plugin.getConfigManager().getLowHealthWarningAt();
         if (thresholds.isEmpty()) {
             return;
@@ -229,7 +233,8 @@ public class PlayerListener implements Listener {
         }
 
         String message = event.getMessage().trim().toLowerCase(Locale.ROOT);
-        if (isAbortCommand(message) || isSettingsCommand(message)) {
+        // 2.4.0 R4：/exam reset 需在考核中可用，否则命令白名单会把它拦下。
+        if (isAbortCommand(message) || isSettingsCommand(message) || isResetCommand(message)) {
             return;
         }
         List<String> whitelist = session.getExam().getAllowedCommands() != null
@@ -254,6 +259,19 @@ public class PlayerListener implements Listener {
         }
         String sub = parts[1];
         return sub.equals("abort") || sub.equals("cancel") || sub.equals("stop") || sub.equals("quit");
+    }
+
+    /** 2.4.0 R4：/exam reset 在考核中放行。 */
+    private boolean isResetCommand(String message) {
+        String[] parts = message.split("\\s+");
+        if (parts.length < 2) {
+            return false;
+        }
+        String label = parts[0];
+        if (!label.equals("/exam") && !label.equals("/examofpve") && !label.equals("/pveexam")) {
+            return false;
+        }
+        return parts[1].equals("reset");
     }
 
     /**

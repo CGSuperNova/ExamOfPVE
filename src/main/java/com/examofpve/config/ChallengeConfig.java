@@ -23,6 +23,8 @@ public class ChallengeConfig {
     public static final String NO_ARMOR = "no-armor";                   // 不允许穿戴护甲 x5
 
     private final Map<String, Double> multipliers = new LinkedHashMap<>();
+    /** 2.3.4：挑战显示名（中文），缺省回退到内置默认名。 */
+    private final Map<String, String> displayNames = new LinkedHashMap<>();
 
     public ChallengeConfig() {
         resetDefaults();
@@ -39,8 +41,28 @@ public class ChallengeConfig {
         return normalized.equals(LEGACY_NO_SWORD_AXE) ? NO_WEAPON : normalized;
     }
 
+    /** 2.3.4：内置中文默认名（无配置 name 时显示），与 messages.yml 中同名键一致。 */
+    public static String defaultDisplayName(String id) {
+        String canonical = canonicalId(id);
+        if (canonical == null) {
+            return id;
+        }
+        return switch (canonical) {
+            case HALF_HEALTH -> "生命值减半";
+            case DOUBLE_MOBS -> "怪物数量x2";
+            case NO_NATURAL_REGEN -> "禁止自然回血";
+            case NO_REGEN -> "禁止任意形式回血";
+            case NO_VANILLA_TOOLS -> "禁用原版辅助道具";
+            case HALF_TIME -> "考核时间减半";
+            case NO_WEAPON -> "禁用武器（剑/斧/重锤/矛）";
+            case NO_ARMOR -> "不允许穿戴护甲";
+            default -> id;
+        };
+    }
+
     private void resetDefaults() {
         multipliers.clear();
+        displayNames.clear();
         multipliers.put(HALF_HEALTH, 1.4);
         multipliers.put(DOUBLE_MOBS, 1.7);
         multipliers.put(NO_NATURAL_REGEN, 1.7);
@@ -49,12 +71,21 @@ public class ChallengeConfig {
         multipliers.put(HALF_TIME, 2.0);
         multipliers.put(NO_WEAPON, 2.0);
         multipliers.put(NO_ARMOR, 5.0);
+        for (String id : multipliers.keySet()) {
+            displayNames.put(id, defaultDisplayName(id));
+        }
     }
 
     /**
-     * 从配置节覆盖默认倍率（只读正值项）。
+     * 从配置节覆盖默认倍率与显示名（只读正值项）。
      * 每次加载先恢复默认值，确保 reload 后已删除的挑战不会残留旧倍率。
      * 旧的 no-sword-axe 会自动迁移为 no-weapon；若两者同时存在，以 no-weapon 为准。
+     *
+     * <p>2.3.4 兼容两种写法：
+     * <pre>
+     *   half-health: 1.4                              # 旧：纯倍率数字，名称取内置中文
+     *   half-health: {multiplier: 1.4, name: "生命减半"}  # 新：倍率 + 自定义中文名
+     * </pre>
      */
     public void load(ConfigurationSection section) {
         resetDefaults();
@@ -66,9 +97,27 @@ public class ChallengeConfig {
             if (hasNewWeaponId && key.equalsIgnoreCase(LEGACY_NO_SWORD_AXE)) {
                 continue;
             }
-            double value = section.getDouble(key, 0.0);
+            String canonical = canonicalId(key);
+            if (canonical == null) {
+                continue;
+            }
+            ConfigurationSection child = section.getConfigurationSection(key);
+            double value;
+            String name = null;
+            if (child != null) {
+                // 新格式：{multiplier: x, name: "..."}
+                value = child.getDouble("multiplier", 0.0);
+                String configuredName = child.getString("name");
+                if (configuredName != null && !configuredName.isBlank()) {
+                    name = configuredName.trim();
+                }
+            } else {
+                // 旧格式：纯数字倍率
+                value = section.getDouble(key, 0.0);
+            }
             if (value > 0) {
-                multipliers.put(canonicalId(key), value);
+                multipliers.put(canonical, value);
+                displayNames.put(canonical, name == null ? defaultDisplayName(canonical) : name);
             }
         }
     }
@@ -99,5 +148,17 @@ public class ChallengeConfig {
 
     public Map<String, Double> getMultipliers() {
         return multipliers;
+    }
+
+    /**
+     * 2.3.4：挑战的显示名（中文）。优先配置里的 name，其次内置中文默认名，
+     * 未知 ID 回退为传入的原值。
+     */
+    public String getDisplayName(String id) {
+        String canonical = canonicalId(id);
+        if (canonical == null) {
+            return id;
+        }
+        return displayNames.getOrDefault(canonical, defaultDisplayName(canonical));
     }
 }

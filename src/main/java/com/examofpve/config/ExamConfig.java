@@ -37,6 +37,9 @@ public class ExamConfig {
     private final RewardConfig firstWinRewards;          // 初次通过额外奖励
     private final String worldGroup;                     // 世界池分组（shared / exam / sim ...）
     private final List<String> allowedCommands;          // 考核级命令白名单；null = 用全局白名单
+    private final String requiredPermission;             // 2.3.4 进入权限；null/空 = 无要求
+    private final String permissionDescription;          // 2.3.4 权限介绍（提示时优先显示）
+    private final int cooldownSeconds;                   // 2.4.0 单场考核冷却覆盖；-1 = 使用全局
 
     public ExamConfig(String id, String displayName, List<String> worlds, SpawnPoint spawn,
                       int timeLimitSeconds, GameMode gameMode, TimeWindow openWindow,
@@ -45,7 +48,7 @@ public class ExamConfig {
                       Map<Integer, ChallengeRewardConfig> challengeRewards, RewardConfig firstWinRewards) {
         this(id, displayName, worlds, spawn, timeLimitSeconds, gameMode, openWindow,
                 allowBreak, allowPlace, mobs, rewards, entryFee, allowedChallenges,
-                challengeRewards, firstWinRewards, null, null);
+                challengeRewards, firstWinRewards, null, null, null, null, -1);
     }
 
     public ExamConfig(String id, String displayName, List<String> worlds, SpawnPoint spawn,
@@ -54,6 +57,34 @@ public class ExamConfig {
                       RewardConfig rewards, double entryFee, Set<String> allowedChallenges,
                       Map<Integer, ChallengeRewardConfig> challengeRewards, RewardConfig firstWinRewards,
                       String worldGroup, List<String> allowedCommands) {
+        this(id, displayName, worlds, spawn, timeLimitSeconds, gameMode, openWindow,
+                allowBreak, allowPlace, mobs, rewards, entryFee, allowedChallenges,
+                challengeRewards, firstWinRewards, worldGroup, allowedCommands, null, null, -1);
+    }
+
+    /** 2.3.4 全参构造：在原有参数末尾追加进入权限与权限介绍。 */
+    public ExamConfig(String id, String displayName, List<String> worlds, SpawnPoint spawn,
+                      int timeLimitSeconds, GameMode gameMode, TimeWindow openWindow,
+                      boolean allowBreak, boolean allowPlace, List<MobSpawnConfig> mobs,
+                      RewardConfig rewards, double entryFee, Set<String> allowedChallenges,
+                      Map<Integer, ChallengeRewardConfig> challengeRewards, RewardConfig firstWinRewards,
+                      String worldGroup, List<String> allowedCommands,
+                      String requiredPermission, String permissionDescription) {
+        this(id, displayName, worlds, spawn, timeLimitSeconds, gameMode, openWindow,
+                allowBreak, allowPlace, mobs, rewards, entryFee, allowedChallenges,
+                challengeRewards, firstWinRewards, worldGroup, allowedCommands,
+                requiredPermission, permissionDescription, -1);
+    }
+
+    /** 2.4.0 全参构造：追加单场考核冷却覆盖（秒，-1 = 使用全局）。 */
+    public ExamConfig(String id, String displayName, List<String> worlds, SpawnPoint spawn,
+                      int timeLimitSeconds, GameMode gameMode, TimeWindow openWindow,
+                      boolean allowBreak, boolean allowPlace, List<MobSpawnConfig> mobs,
+                      RewardConfig rewards, double entryFee, Set<String> allowedChallenges,
+                      Map<Integer, ChallengeRewardConfig> challengeRewards, RewardConfig firstWinRewards,
+                      String worldGroup, List<String> allowedCommands,
+                      String requiredPermission, String permissionDescription,
+                      int cooldownSeconds) {
         this.id = id;
         this.displayName = displayName;
         this.worlds = new ArrayList<>(worlds);
@@ -71,6 +102,11 @@ public class ExamConfig {
         this.firstWinRewards = firstWinRewards;
         this.worldGroup = worldGroup == null || worldGroup.isBlank() ? "shared" : worldGroup;
         this.allowedCommands = allowedCommands == null ? null : new ArrayList<>(allowedCommands);
+        this.requiredPermission = requiredPermission == null || requiredPermission.isBlank()
+                ? null : requiredPermission.trim();
+        this.permissionDescription = permissionDescription == null || permissionDescription.isBlank()
+                ? null : permissionDescription.trim();
+        this.cooldownSeconds = cooldownSeconds;
     }
 
     /**
@@ -129,7 +165,10 @@ public class ExamConfig {
                 parseChallengeRewards(s.getConfigurationSection("challenge-rewards")),
                 RewardConfig.parse(s.getConfigurationSection("first-win-rewards")),
                 s.getString("world-group", "shared"),
-                s.isSet("allowed-commands") ? s.getStringList("allowed-commands") : null
+                s.isSet("allowed-commands") ? s.getStringList("allowed-commands") : null,
+                s.getString("permission"),
+                s.getString("permission-description"),
+                ConfigManager.compatInt(s, "cooldown-seconds", -1)
         );
     }
 
@@ -312,6 +351,30 @@ public class ExamConfig {
      */
     public List<String> getAllowedCommands() {
         return allowedCommands;
+    }
+
+    /** 2.3.4：本考核是否要求进入权限。 */
+    public boolean requiresPermission() {
+        return requiredPermission != null;
+    }
+
+    public String getRequiredPermission() {
+        return requiredPermission;
+    }
+
+    /**
+     * 2.3.4：权限不足提示中展示的文字。配置了 permission-description 时优先显示介绍，
+     * 否则回退到具体权限节点名，避免向玩家暴露权限节点。
+     */
+    public String getPermissionHint() {
+        return permissionDescription != null ? permissionDescription : requiredPermission;
+    }
+
+    /**
+     * 2.4.0：本场考核的冷却秒数覆盖（&lt; 0 表示未配置，使用全局设置）。
+     */
+    public int getCooldownSeconds() {
+        return cooldownSeconds;
     }
 
     public record SpawnPoint(double x, double y, double z, float yaw, float pitch) {

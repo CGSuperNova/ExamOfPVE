@@ -36,6 +36,11 @@
 - **怪物币奖励**（2.1 起为内置账本）：`rewards` / `first-win-rewards` / `challenge-rewards` 各档可配 `coin` 数量，直接写入本插件数据文件，固定数值不乘挑战倍率；累计获得量写入统计，供商城 / 悬浮字展示。商城购买（价格校验 / 扣款 / 发货）也全部内置：商品在 `shop.yml` 配置，`/exam shop buy` 触发，余额变量 `%examofpve_coin%`。
 - **按考核命令白名单**（2.0）：考核文件可配 `allowed-commands`，未配置时回退全局白名单。
 - **排行榜扩容**（2.0）：`settings.leaderboard-size` 可到 50，新增个人名次 / 总通关数等占位符，可直接给悬浮字插件当数据源。
+- **开考世界标准化**（2.4）：每次开考自动设置困难难度、清除残留生物、回满玩家生命，考核世界挖掘不掉落物品/经验（`settings.world-preparation` 可配）。
+- **无敌模拟禁币**（2.4）：无敌模拟中击杀不获得怪物币（普通模拟仍按 1/5，正式考核不受影响）；管理员可 `--force` 补偿。
+- **怪物币查询**（2.4）：`/exam coin query <玩家>` 查他人余额，默认对所有人开放。
+- **场上怪物重置**（2.4）：`/exam reset` 将剩余怪物随机重排（保留血量/名称/状态，3×3×2 净空判定排除封闭区域），30 秒未受击时自动弹出可点击提示；无次数上限，仅 30 秒间隔冷却。
+- **双冷却**（2.4）：正式 / 模拟考核各自独立 5 分钟冷却（互不干扰，`forcestart` 绕过）；写入 `data.yml` 重启不绕过；单考核可用 `cooldown-seconds` 覆盖；PAPI 变量 `%examofpve_cooldown_formal%` / `%examofpve_cooldown_sim%`。
 
 ## 环境要求
 
@@ -110,8 +115,10 @@ mvn clean package
 | `/exam playing [id]` | 查看某考核（或全部考核）当前进行中人数 | `examofpve.use` |
 | `/exam log <id> [玩家]` | 查看某玩家在某考核的最近 20 次考核记录 | `examofpve.use` |
 | `/exam coin` | 查询自己的怪物币余额（2.1 内置账本） | 无需额外权限 |
-| `/exam coin give\|take\|set <玩家> <数量> [--silent]` | 怪物币管理（发放 / 扣除 / 设定）；`--silent` 静默执行不输出操作结果（2.3.3） | `examofpve.admin` |
+| `/exam coin query <玩家>` | 查询指定玩家的怪物币余额（2.4；默认对所有人开放，可 `coin-query-public: false` 收回） | `examofpve.use`（可配为 `examofpve.admin`） |
+| `/exam coin give\|take\|set <玩家> <数量> [--silent] [--force]` | 怪物币管理（发放 / 扣除 / 设定）；`--silent` 静默执行；`--force` 覆盖无敌模拟禁币（2.4） | `examofpve.admin` |
 | `/exam coin migrate <玩家>` | 从旧版 CMI 一次性迁入玩家怪物币余额（只读 CMI，不写回） | `examofpve.admin` |
+| `/exam reset` | 考核中将场上剩余怪物随机重排到新位置（保留血量/名称/状态，应对怪物卡在封闭区域；30 秒冷却） | `examofpve.use`（仅考核中） |
 | `/exam shop buy <商品ID> [数量]` | 购买商城商品（价格校验 / 扣款 / 发货全部内置，商品在 shop.yml） | `examofpve.shop`（默认所有人） |
 | `/exam shop list` | 查看在售商品与单价 | `examofpve.use` |
 | `/exam reload` | 重载配置（含 shop.yml 商品） | `examofpve.admin`（默认 OP） |
@@ -300,28 +307,55 @@ settings:
   pause-warning-at: 5                 # 暂停剩余时间提醒点（秒）
   low-health-warning-at: [20, 10]     # 低血量提醒阈值（最大生命百分比）
   prep-time-seconds: 5                # 考核预备阶段（秒），0 = 关闭；期间冻结移动、不刷怪，倒计时后正式开始
+  # ---- 2.4.0 新增（全部可选，旧配置 reload 时自动补默认值） ----
+  world-preparation:                  # 开考世界标准化
+    set-difficulty-hard: true         # 开考设困难难度
+    restore-difficulty-on-end: false  # 结束是否还原原难度
+    clear-mobs-on-start: true         # 清除残留生物（保留装饰，不误清新刷怪物）
+    heal-player-on-start: true        # 应用挑战后回满生命
+    suppress-block-drops: true        # 考核世界挖掘不掉落物品/经验
+  cooldown:
+    formal-seconds: 300               # 正式考核冷却（秒）；单考核可用 cooldown-seconds 覆盖
+  coin-query-public: true             # /exam coin query 是否对普通玩家开放
+  reset:                              # /exam reset 场上怪物随机重排
+    enabled: true
+    idle-prompt-seconds: 30           # 未受击多久弹可点击提示
+    cooldown-seconds: 30              # 两次 reset 间隔（0 = 不限制；无次数上限）
+    clearance-radius: 1               # 取点净空半径（1 = 3×3×2）
 ```
+
+模拟考核冷却在 `simulation.cooldown-seconds: 300`（与正式互相独立）。
+
+单场考核（`Exams/<id>.yml`）可用 `cooldown-seconds: <秒>` 覆盖全局正式冷却；不填或 `-1` = 用全局值。
 
 公告文案在 `messages.yml` 的 `exam-notification-open` / `exam-notification-close` 中自定义，支持 `{exam}`（显示名）、`{id}`（考核 ID）、`{window}`（开放时段）。插件启动时只记录当前开放状态，不会为启动前已经开放的考核补发公告；之后仅在状态切换时公告。
 
-挑战倍率在 `config.yml` 中配置（多个挑战相乘叠加）：
+挑战倍率与中文显示名在 `config.yml` 中配置（多个挑战相乘叠加）：
 
 ```yaml
-challenges:                 # 倍率可覆盖，如把禁用护甲调为 6.0
-  half-health: 1.4          # 生命值减半
-  double-mobs: 1.7          # 怪物数量x2
-  no-natural-regen: 1.7     # 禁止自然回血
-  no-regen: 3.2             # 禁止任意形式回血
-  no-vanilla-tools: 1.5     # 禁用原版辅助道具
-  half-time: 2.0            # 考核时间减半
-  no-weapon: 2.0            # 禁用武器（剑/斧/重锤/矛）
-  no-armor: 5.0             # 不允许穿戴护甲
+challenges:
+  half-health:
+    name: "生命值减半"      # 2.3.4：显示名可自定义，未填用内置中文名
+    multiplier: 1.4
+  double-mobs:
+    name: "怪物数量x2"
+    multiplier: 1.7
+  # ... 其余挑战同格式
+  no-armor:
+    name: "不允许穿戴护甲"
+    multiplier: 5.0
 ```
+
+> 旧的 `half-health: 1.4` 纯数字写法仍自动兼容：`/exam reload` 时插件会备份
+> config.yml 并升级为新格式；即使升级失败也能直接读取旧格式，显示名回退为内置中文。
 
 挑战自己的费用、允许挑战与额外奖励写在 `Exams/<id>.yml`：
 
 ```yaml
 entry-fee: 100.0        # 参加费用（金币，Vault；0 = 免费）
+# 2.3.4：进入权限（可选）。配置后无权限的玩家无法进入，提示优先显示介绍而非节点名。
+permission: "examofpve.vip"           # 需要的权限节点；不填则所有人可进
+permission-description: "VIP 专属考核" # 权限介绍（推荐填写，玩家看到的将是这句话）
 world-group: shared     # 可选：世界池分组标记（shared/exam/sim...，2.0，用于重复引用检测）
 allowed-commands:       # 可选：考核级命令白名单（2.0；不写 = 用全局白名单）
   - "/msg"
@@ -400,7 +434,9 @@ items:
 | `%examofpve_current_multiplier%` | 当前玩家已选择挑战的最终倍率（未进入考核也可用） |
 | `%examofpve_selectedchallenges%` | 已选挑战数量 |
 | `%examofpve_selectedchallenges_list%` | 已选挑战 id 列表（逗号分隔） |
+| `%examofpve_selectedchallenges_names%` | 已选挑战中文名列表（2.3.4，逗号分隔） |
 | `%examofpve_challenge_<id>%` | 玩家是否已启用挑战 `<id>`（true/false，如 `%examofpve_challenge_half-health%`；占位符中 `_` 与 `-` 均兼容，如 `%examofpve_challenge_half_health%`） |
+| `%examofpve_challenge_name_<id>%` | 某挑战的中文显示名（2.3.4，未配置用内置默认） |
 | `%examofpve_stats_<id>_plays%` | 某考核参加次数 |
 | `%examofpve_stats_<id>_wins%` | 某考核成功次数 |
 | `%examofpve_stats_<id>_best%` | 某考核最佳用时（秒） |

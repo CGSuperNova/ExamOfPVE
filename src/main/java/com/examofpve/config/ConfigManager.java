@@ -7,6 +7,11 @@ import org.bukkit.command.CommandSender;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.file.FileConfiguration;
 import org.bukkit.configuration.file.YamlConfiguration;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.event.ClickEvent;
+import net.kyori.adventure.text.event.HoverEvent;
+import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
+import org.bukkit.entity.Player;
 
 import java.io.File;
 import java.io.InputStream;
@@ -56,6 +61,8 @@ public class ConfigManager {
     private Sound notificationCloseSound = Sound.BLOCK_NOTE_BLOCK_BASS;
     private float notificationSoundVolume = 1.0f;
     private float notificationSoundPitch = 1.0f;
+    /** 2.4.0 新增全局设置（世界准备 / 冷却 / 查询权限 / 重置）。 */
+    private V240Settings v240 = V240Settings.DEFAULTS;
 
     public ConfigManager(ExamOfPVEPlugin plugin) {
         this.plugin = plugin;
@@ -82,10 +89,14 @@ public class ConfigManager {
 
         // 旧版 exams / mob-pools 集中式配置：拆分到独立文件并备份
         ConfigLayoutMigrator.migrate(config, configFile, dataFolder, plugin.getLogger());
+        // 2.3.4：旧版挑战倍率（纯数字）迁移为带中文显示名的对象格式
+        ChallengeConfigMigrator.migrate(config, configFile, plugin.getLogger());
+        // 2.4.0：把新增的可选设置键补写进旧配置（带备份、幂等；失败也能靠默认值运行）
+        V240ConfigMigrator.migrate(config, configFile, plugin.getLogger());
         if (freshInstall) {
             saveExampleFiles();
         }
-        // 迁移可能修改了 config.yml（移除旧节），重新读取全局设置
+        // 迁移可能修改了 config.yml（移除旧节 / 升级挑战格式），重新读取全局设置
         config = YamlConfiguration.loadConfiguration(configFile);
         parse();
     }
@@ -161,6 +172,7 @@ public class ConfigManager {
                 Math.min(4.0, config.getDouble("settings.exam-notifications.sound.volume", 1.0)));
         notificationSoundPitch = (float) Math.max(0.5,
                 Math.min(2.0, config.getDouble("settings.exam-notifications.sound.pitch", 1.0)));
+        v240 = V240Settings.parse(config);
         challenges.load(config.getConfigurationSection("challenges"));
         parseMobPools();
         parseExams();
@@ -370,7 +382,7 @@ public class ConfigManager {
      * 宽松读取 long：支持数字与数字字符串（getLong 不会转换字符串值，旧配置
      * 中带引号的 "700" 会被静默回退为默认值，2.0.1 修复）。
      */
-    static long compatLong(FileConfiguration config, String path, long def) {
+    static long compatLong(ConfigurationSection config, String path, long def) {
         Object value = config.get(path);
         if (value instanceof Number number) {
             return number.longValue();
@@ -383,6 +395,13 @@ public class ConfigManager {
             }
         }
         return def;
+    }
+
+    /** 2.4.0：同 compatLong，但返回 int；兼容旧配置中带引号的数字。 */
+    static int compatInt(ConfigurationSection config, String path, int def) {
+        long value = compatLong(config, path, def);
+        return value > Integer.MAX_VALUE ? Integer.MAX_VALUE
+                : value < Integer.MIN_VALUE ? Integer.MIN_VALUE : (int) value;
     }
 
     public ExamConfig getExam(String id) {
@@ -536,6 +555,11 @@ public class ConfigManager {
         return notificationSoundPitch;
     }
 
+    /** 2.4.0 全局设置（缺省值可直接从 V240Settings.DEFAULTS 读取）。 */
+    public V240Settings getV240() {
+        return v240;
+    }
+
     // ---------------- 消息工具 ----------------
 
     public String getMessage(String key) {
@@ -566,5 +590,21 @@ public class ConfigManager {
 
     public void send(CommandSender target, String key, Map<String, String> placeholders) {
         target.sendMessage(getPrefix() + format(key, placeholders));
+    }
+
+    /**
+     * 2.4.0：发送带可点击按钮的聊天消息（Paper 自带 Adventure，无新依赖）。
+     * 点击执行命令，悬停显示命令本身。
+     */
+    public void sendClickable(Player target, String key, Map<String, String> placeholders, String command) {
+        if (target == null || command == null) {
+            return;
+        }
+        Component text = LegacyComponentSerializer.legacyAmpersand()
+                .deserialize(getPrefix() + format(key, placeholders))
+                .clickEvent(ClickEvent.runCommand(command))
+                .hoverEvent(HoverEvent.showText(LegacyComponentSerializer.legacyAmpersand()
+                        .deserialize("&a点击执行 &f" + command)));
+        target.sendMessage(text);
     }
 }

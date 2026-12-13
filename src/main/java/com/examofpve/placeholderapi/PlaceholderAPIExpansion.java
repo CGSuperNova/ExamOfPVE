@@ -25,7 +25,11 @@ import java.util.regex.Pattern;
  *   current_multiplier       当前玩家已选择挑战的最终倍率（未考核也可用）
  *   selectedchallenges       已选挑战数量
  *   selectedchallenges_list  已选挑战 id 列表（逗号分隔）
+ *   selectedchallenges_names 已选挑战中文名列表（2.3.4，逗号分隔）
+ *   cooldown_formal          正式考核剩余冷却秒数（2.4.0，0 = 无冷却）
+ *   cooldown_sim             模拟考核剩余冷却秒数（2.4.0，0 = 无冷却）
  *   challenge_&lt;id&gt;           玩家是否已启用挑战 &lt;id&gt;（true/false）
+ *   challenge_name_&lt;id&gt;      某挑战的中文显示名（2.3.4，未配置用内置默认）
  *   stats_&lt;id&gt;_plays        某考核参加次数
  *   stats_&lt;id&gt;_wins         某考核成功次数
  *   stats_&lt;id&gt;_best         某考核最佳用时（秒）
@@ -118,6 +122,13 @@ public class PlaceholderAPIExpansion extends PlaceholderExpansion {
                 case "selectedchallenges_list" -> {
                     return String.join(", ", dm.getSelectedChallenges(player.getUniqueId()));
                 }
+                case "selectedchallenges_names" -> {
+                    // 2.3.4：已选挑战的中文显示名列表（逗号分隔）
+                    var cfg = plugin.getConfigManager().getChallengeConfig();
+                    return dm.getSelectedChallenges(player.getUniqueId()).stream()
+                            .map(cfg::getDisplayName)
+                            .collect(java.util.stream.Collectors.joining(", "));
+                }
                 case "total_wins" -> {
                     // 全考核总通关数（2.0，悬浮字总进度用）
                     return String.valueOf(dm.getTotalWins(player.getUniqueId()));
@@ -130,9 +141,27 @@ public class PlaceholderAPIExpansion extends PlaceholderExpansion {
                     // 累计通关获得怪物币（2.1，全部考核合计）
                     return String.valueOf(dm.getTotalCoinEarned(player.getUniqueId()));
                 }
+                case "cooldown_formal" -> {
+                    // 2.4.0 R5：正式考核剩余冷却秒数（0 = 无冷却，便于 TrMenu 条件展示）
+                    return plugin.getCooldownManager() == null
+                            ? "0" : String.valueOf(plugin.getCooldownManager()
+                            .remainingFormal(player.getUniqueId()));
+                }
+                case "cooldown_sim" -> {
+                    // 2.4.0 R5：模拟考核剩余冷却秒数
+                    return plugin.getCooldownManager() == null
+                            ? "0" : String.valueOf(plugin.getCooldownManager()
+                            .remainingSim(player.getUniqueId()));
+                }
                 default -> {
                     // 继续向下处理 challenge_* / stats_*
                 }
+            }
+
+            if (p.startsWith("challenge_name_")) {
+                // 2.3.4：某挑战的中文显示名，id 中下划线/连字符均兼容
+                String id = p.substring("challenge_name_".length()).replace('_', '-');
+                return plugin.getConfigManager().getChallengeConfig().getDisplayName(id);
             }
 
             if (p.startsWith("challenge_")) {

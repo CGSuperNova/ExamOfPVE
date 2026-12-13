@@ -7,6 +7,51 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.4.0] - 2026-12-13
+
+### Added
+
+- **R1 开考世界标准化**（`settings.world-preparation`，全部可选）：每次开考（正式/模拟）统一
+  设置世界难度为困难、清除上场残留生物（用 `Mob` 判定，保留盔甲架/展示框等装饰，发生在刷怪之前）、
+  在应用挑战效果后回满玩家生命（HALF_HEALTH 下回满减半后的上限）。考核世界挖掘不再掉落物品/经验
+  （`suppress-block-drops`，即使 `allow-break: true`）。D3 默认结束不还原难度，可配 `restore-difficulty-on-end`。
+- **R2 无敌模拟禁币**：模拟考核启用无敌（`god`）时，击杀掉币链路被闸门拦截，无法获得怪物币；
+  普通模拟仍按 1/5 掉币，正式考核不受影响。管理员可用 `/exam coin give <玩家> <数量> --force` 覆盖（补偿用）。
+- **R3 `/exam coin query <玩家>`**：查询指定玩家怪物币余额（只读，支持在线/缓存离线玩家）。
+  D5 默认对全体玩家开放，可用 `settings.coin-query-public: false` 收回为仅管理员。
+- **R4 `/exam reset` 场上怪物随机重排**：将存活追踪怪传送到新的随机点，UUID/血量/名称/
+  MythicMobs 状态/发光/追踪映射全部保留（不销毁重建），取点用 3×3×2 净空判定排除封闭区域。
+  D7 无每场次数上限，仅两次之间 30 秒冷却（`settings.reset.cooldown-seconds`，0=不限制）。
+  连续 30 秒未受到任何伤害时，向玩家发送可点击的 `/exam reset` 提示（受击后计时重置）。
+- **R5 正式/模拟独立冷却**：单次正式考核结束后 5 分钟内不得再进正式考核，模拟同理，两者互不干扰。
+  管理员 `forcestart` 绕过且不写正式冷却；单考核可用 `cooldown-seconds` 覆盖全局。
+  冷却写入 `data.yml`（`cooldowns.formal/sim`），重启不绕过。新增 PAPI 变量
+  `%examofpve_cooldown_formal%` / `%examofpve_cooldown_sim%`。
+- **配置自动迁移**：新增键由 `V240ConfigMigrator` 在 reload 时备份 config.yml 后补齐（幂等），
+  即使迁移失败也由 `V240Settings.DEFAULTS` 在运行时兜底；messages.yml 新键靠内置 setDefaults 自动继承。
+- 新增纯逻辑单测：`CoinGainPolicy` / `IdleTracker` / `ResetCooldown` / `ClearanceCheck` /
+  `CooldownManager`（可注入时钟）/ `V240Settings` / `V240ConfigMigrator` / 单考核冷却覆盖，共 19 项。
+
+## [2.3.4] - 2026-12-12
+
+### Added
+
+- **挑战名称汉化**：`config.yml` 的 `challenges` 节支持自定义显示名，
+  新格式为 `id: {name: "中文名", multiplier: 倍率}`。内置 8 个挑战的中文默认名
+  （与 messages.yml 同名键一致），`/exam challenges`、`/exam challenge` 切换提示、
+  `%examofpve_challenge_name_<id>%`、`%examofpve_selectedchallenges_names%` 均显示中文名。
+  **旧配置自动迁移**：旧的 `id: 倍率数字` 写法由 `ChallengeConfigMigrator` 在 reload 时
+  备份 config.yml 后升级为新格式；即使迁移失败，解析器也直接兼容旧格式，不影响运行。
+- **单场考核进入权限**：考核配置新增 `permission`（权限节点）与
+  `permission-description`（权限介绍）。玩家进入时校验，无权限则拒绝，
+  提示**优先显示 permission-description，未配置才显示权限节点名**，避免暴露内部节点。
+  `/exam forcestart` 管理员强制进入绕过校验；缺省无 permission 的考核行为不变。
+
+### Changed
+
+- TrMenu 全部菜单的 `%examofpve_multiplier%` 改为 `%examofpve_current_multiplier%`
+  （当前已选挑战的最终倍率，未进入考核也可用）——6 处。
+
 ## [2.3.3] - 2026-12-11
 
 ### Changed

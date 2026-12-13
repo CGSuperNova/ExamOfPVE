@@ -31,7 +31,7 @@ import java.util.UUID;
 public class ExamCommand implements CommandExecutor, TabCompleter {
 
     private static final List<String> SUBCOMMANDS = List.of(
-            "list", "start", "forcestart", "sim", "abort", "reload", "challenges", "challenge",
+            "list", "start", "forcestart", "sim", "abort", "reset", "reload", "challenges", "challenge",
             "settings", "top", "stats", "playing", "log", "coin", "shop");
 
     private final ExamOfPVEPlugin plugin;
@@ -60,6 +60,7 @@ public class ExamCommand implements CommandExecutor, TabCompleter {
                 plugin.getSimCommand().handle(sender, java.util.Arrays.copyOfRange(args, 1, args.length));
             }
             case "abort", "cancel", "stop", "quit" -> abort(sender);
+            case "reset" -> reset(sender);
             case "reload" -> reload(sender);
             case "challenges" -> challenges(sender);
             case "challenge" -> challenge(sender, args);
@@ -179,6 +180,27 @@ public class ExamCommand implements CommandExecutor, TabCompleter {
         plugin.getExamManager().abortExam(player);
     }
 
+    /**
+     * 2.4.0 R4：/exam reset——把场上剩余怪物随机重排到新位置（保留血量/名称/状态）。
+     * 用于应对怪物生成在封闭区域、玩家无法攻击的卡关情形。
+     */
+    private void reset(CommandSender sender) {
+        ConfigManager cfg = plugin.getConfigManager();
+        if (!(sender instanceof Player player)) {
+            cfg.send(sender, "only-player");
+            return;
+        }
+        if (!player.hasPermission("examofpve.use")) {
+            cfg.send(sender, "no-permission");
+            return;
+        }
+        if (plugin.getResetManager() == null) {
+            cfg.send(sender, "reset-disabled");
+            return;
+        }
+        plugin.getResetManager().reset(player);
+    }
+
     private void reload(CommandSender sender) {
         ConfigManager cfg = plugin.getConfigManager();
         if (!sender.hasPermission("examofpve.admin")) {
@@ -187,6 +209,10 @@ public class ExamCommand implements CommandExecutor, TabCompleter {
         }
         cfg.reload();
         plugin.getDataManager().reload();
+        // 2.4.0：重新载入持久化冷却（data.yml 可能被外部修改）
+        if (plugin.getCooldownManager() != null) {
+            plugin.getCooldownManager().reload();
+        }
         // 商城商品随重载一起热更新（2.1）
         if (plugin.getShopManager() != null) {
             plugin.getShopManager().reload();
@@ -213,7 +239,7 @@ public class ExamCommand implements CommandExecutor, TabCompleter {
             String status = on ? cfg.format("challenge-status-on") : cfg.format("challenge-status-off");
             cfg.send(player, "challenge-list-entry", Map.of(
                     "id", e.getKey(),
-                    "name", cfg.getMessage("challenge-name-" + e.getKey()),
+                    "name", cfg.getChallengeConfig().getDisplayName(e.getKey()),
                     "multiplier", ExamManager.formatMultiplier(e.getValue()),
                     "status", status
             ));
@@ -243,7 +269,7 @@ public class ExamCommand implements CommandExecutor, TabCompleter {
             enable = !currentlyOn; // 无参数时切换
         }
         plugin.getDataManager().setChallenge(player.getUniqueId(), id, enable);
-        String name = cfg.getMessage("challenge-name-" + id);
+        String name = cfg.getChallengeConfig().getDisplayName(id);
         if (enable) {
             cfg.send(player, "challenge-enabled", Map.of(
                     "name", name,
@@ -496,6 +522,27 @@ public class ExamCommand implements CommandExecutor, TabCompleter {
         }
         String op = args[1].toLowerCase(Locale.ROOT);
         switch (op) {
+            case "query" -> {
+                // 2.4.0 R3（D5：对玩家开放）：查询指定玩家的怪物币余额（只读）。
+                // settings.coin-query-public=false 时收回为仅管理员。
+                if (!cfg.getV240().coinQueryPublic()
+                        && !sender.hasPermission("examofpve.admin")) {
+                    cfg.send(sender, "no-permission");
+                    return;
+                }
+                if (args.length < 3) {
+                    cfg.send(sender, "coin-usage");
+                    return;
+                }
+                OfflinePlayer target = resolvePlayer(args[2]);
+                if (target == null || !target.hasPlayedBefore()) {
+                    cfg.send(sender, "player-not-found", Map.of("player", args[2]));
+                    return;
+                }
+                cfg.send(sender, "coin-query", Map.of(
+                        "player", target.getName() == null ? args[2] : target.getName(),
+                        "amount", String.valueOf(dm.getCoin(target.getUniqueId()))));
+            }
             case "give", "take", "set" -> {
                 if (!sender.hasPermission("examofpve.admin")) {
                     cfg.send(sender, "no-permission");
@@ -520,8 +567,21 @@ public class ExamCommand implements CommandExecutor, TabCompleter {
                 // 2.3.3：--silent 抑制操作结果消息（供 MythicMobs 掉落等高频自动调用静默使用）。
                 // 权限不足 / 参数错误 / 玩家不存在仍会提示，便于排错；静默只针对执行结果。
                 boolean silent = com.examofpve.util.CoinCommandArgs.isSilent(args);
+                // 2.4.0 R2：无敌模拟考核禁止获得怪物币。管理员可用 --force 覆盖（补偿用）。
+                boolean force = com.examofpve.util.CoinCommandArgs.isForce(args);
                 switch (op) {
                     case "give" -> {
+                        com.examofpve.session.ExamSession targetSession =
+                                plugin.getExamManager().getSession(targetId);
+                        boolean simulation = targetSession != null && targetSession.isSimulation();
+                        boolean god = simulation && targetSession.isGodEnabled();
+                        if (com.examofpve.util.CoinGainPolicy.shouldBlock(
+                                simulation, god, force)) {
+                            if (!silent) {
+                                cfg.send(sender, "coin-blocked-god-sim", Map.of("player", targetName));
+                            }
+                            return;
+                        }
                         dm.addCoin(targetId, amount);
                         if (!silent) {
                             cfg.send(sender, "coin-admin-give", Map.of(
@@ -723,8 +783,17 @@ public class ExamCommand implements CommandExecutor, TabCompleter {
             if (sub.equals("shop")) {
                 return filter(List.of("buy", "list", "reload"), args[1]);
             }
-            if (sub.equals("coin") && sender.hasPermission("examofpve.admin")) {
-                return filter(List.of("give", "take", "set", "migrate"), args[1]);
+            if (sub.equals("coin")) {
+                // query 对玩家开放（配置可收回为仅管理员）；其余为管理操作。
+                List<String> ops = new ArrayList<>();
+                if (plugin.getConfigManager().getV240().coinQueryPublic()
+                        || sender.hasPermission("examofpve.admin")) {
+                    ops.add("query");
+                }
+                if (sender.hasPermission("examofpve.admin")) {
+                    ops.addAll(List.of("give", "take", "set", "migrate"));
+                }
+                return filter(ops, args[1]);
             }
         }
         if (args.length == 3 && sub.equals("challenge")) {
@@ -739,15 +808,19 @@ public class ExamCommand implements CommandExecutor, TabCompleter {
             }
             return filter(ids, args[2]);
         }
-        // /exam coin give|take|set <玩家>
-        if (args.length == 3 && sub.equals("coin") && sender.hasPermission("examofpve.admin")
-                && (args[1].equalsIgnoreCase("give") || args[1].equalsIgnoreCase("take")
-                || args[1].equalsIgnoreCase("set") || args[1].equalsIgnoreCase("migrate"))) {
-            List<String> names = new ArrayList<>();
-            for (Player online : Bukkit.getOnlinePlayers()) {
-                names.add(online.getName());
+        // /exam coin query <玩家>（对玩家开放）/ give|take|set|migrate <玩家>（管理员）
+        if (args.length == 3 && sub.equals("coin")
+                && (args[1].equalsIgnoreCase("query") || args[1].equalsIgnoreCase("give")
+                || args[1].equalsIgnoreCase("take") || args[1].equalsIgnoreCase("set")
+                || args[1].equalsIgnoreCase("migrate"))) {
+            boolean adminOp = !args[1].equalsIgnoreCase("query");
+            if (!adminOp || sender.hasPermission("examofpve.admin")) {
+                List<String> names = new ArrayList<>();
+                for (Player online : Bukkit.getOnlinePlayers()) {
+                    names.add(online.getName());
+                }
+                return filter(names, args[2]);
             }
-            return filter(names, args[2]);
         }
         if (args.length == 3 && (sub.equals("settings") || sub.equals("setting"))) {
             return filter(List.of("on", "off"), args[2]);

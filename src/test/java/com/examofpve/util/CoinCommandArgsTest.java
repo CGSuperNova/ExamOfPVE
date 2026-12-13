@@ -43,4 +43,31 @@ class CoinCommandArgsTest {
         assertFalse(CoinCommandArgs.isSilent(new String[]{}));
         assertFalse(CoinCommandArgs.isSilent(new String[]{"coin", "give", "Player"}));
     }
+
+    // ---- 2.4.0 --force ----
+
+    @Test
+    void forceAtTail() {
+        assertTrue(CoinCommandArgs.isForce(
+                new String[]{"coin", "give", "Player", "5", "--force"}));
+        assertTrue(CoinCommandArgs.isForce(
+                new String[]{"coin", "give", "Player", "5", "--silent", "--force"}));
+    }
+
+    @Test
+    void forceIsCaseInsensitiveAndIndexSafe() {
+        assertTrue(CoinCommandArgs.isForce(
+                new String[]{"coin", "give", "Player", "5", "--FORCE"}));
+        // 玩家名/数量位置不扫描
+        assertFalse(CoinCommandArgs.isForce(
+                new String[]{"coin", "give", "--force", "5"}));
+        assertFalse(CoinCommandArgs.isForce(
+                new String[]{"coin", "give", "Player", "--force"}));
+    }
+
+    @Test
+    void forceNullAndShort() {
+        assertFalse(CoinCommandArgs.isForce(null));
+        assertFalse(CoinCommandArgs.isForce(new String[]{"coin", "give", "Player", "5"}));
+    }
 }

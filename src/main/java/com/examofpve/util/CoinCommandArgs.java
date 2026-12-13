@@ -4,6 +4,8 @@ package com.examofpve.util;
 public final class CoinCommandArgs {
 
     public static final String SILENT_FLAG = "--silent";
+    /** 2.4.0：管理员显式覆盖无敌模拟禁币（仅用于补偿）。 */
+    public static final String FORCE_FLAG = "--force";
 
     private CoinCommandArgs() {
     }
@@ -20,6 +22,19 @@ public final class CoinCommandArgs {
         }
         for (int i = 4; i < args.length; i++) {
             if (SILENT_FLAG.equalsIgnoreCase(args[i])) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** 判断 /exam coin give 是否带 --force（从下标 4 起扫描，避免误判玩家名/数量）。 */
+    public static boolean isForce(String[] args) {
+        if (args == null || args.length <= 4) {
+            return false;
+        }
+        for (int i = 4; i < args.length; i++) {
+            if (FORCE_FLAG.equalsIgnoreCase(args[i])) {
                 return true;
             }
         }

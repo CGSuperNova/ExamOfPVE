@@ -11,8 +11,10 @@ import com.examofpve.manager.DataManager;
 import com.examofpve.manager.ExamManager;
 import com.examofpve.manager.ExamNotificationService;
 import com.examofpve.manager.WorldManager;
+import com.examofpve.manager.CooldownManager;
 import com.examofpve.mob.MobSpawner;
 import com.examofpve.placeholderapi.PlaceholderAPIExpansion;
+import com.examofpve.reset.ResetManager;
 import com.examofpve.sim.SimCommand;
 import com.examofpve.sim.SimManager;
 import com.examofpve.sim.SimSettings;
@@ -38,6 +40,10 @@ public final class ExamOfPVEPlugin extends JavaPlugin {
     private SimManager simManager;
     private SimCommand simCommand;
     private ShopManager shopManager;
+    /** 2.4.0 R5：正式/模拟考核独立冷却（构造函数会从 data.yml 载入）。 */
+    private CooldownManager cooldownManager;
+    /** 2.4.0 R4：/exam reset 场上怪物随机重排。 */
+    private ResetManager resetManager;
     /** 2.3.3：定时批量落盘任务 ID（cancel 后复位为 -1）。 */
     private int dataSaveTaskId = -1;
 
@@ -50,7 +56,11 @@ public final class ExamOfPVEPlugin extends JavaPlugin {
         mobSpawner = new MobSpawner(this);
         economyService = new EconomyService();
         dataManager = new DataManager(this);
+        // 2.4.0 R5：冷却管理器依赖 dataManager，须在其之后创建（构造时载入持久化冷却）
+        cooldownManager = new CooldownManager(this, dataManager);
         examManager = new ExamManager(this);
+        // 2.4.0 R4：重置管理器依赖命令与会话，examManager 就绪后创建即可
+        resetManager = new ResetManager(this);
         notificationService = new ExamNotificationService(this);
         notificationService.start();
 
@@ -165,5 +175,13 @@ public final class ExamOfPVEPlugin extends JavaPlugin {
 
     public ShopManager getShopManager() {
         return shopManager;
+    }
+
+    public CooldownManager getCooldownManager() {
+        return cooldownManager;
+    }
+
+    public ResetManager getResetManager() {
+        return resetManager;
     }
 }

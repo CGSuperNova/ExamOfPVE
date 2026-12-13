@@ -290,6 +290,47 @@ public class DataManager {
         return total;
     }
 
+    // ---------------- 考核冷却（2.4：持久化，重启不绕过） ----------------
+
+    private static String cooldownPath(String type, UUID playerId) {
+        String safeType = "sim".equals(type) ? "sim" : "formal";
+        return "cooldowns." + safeType + "." + playerId;
+    }
+
+    public long getCooldownEnd(String type, UUID playerId) {
+        return data.getLong(cooldownPath(type, playerId), 0L);
+    }
+
+    /** 写入冷却到期时间（epoch millis）；走脏标记，由定时批量落盘统一写回。 */
+    public void setCooldownEnd(String type, UUID playerId, long untilMillis) {
+        data.set(cooldownPath(type, playerId), untilMillis);
+        markDirty();
+    }
+
+    public void clearCooldownEnd(String type, UUID playerId) {
+        data.set(cooldownPath(type, playerId), null);
+        markDirty();
+    }
+
+    /** 启动时载入某类冷却（UUID 字符串 → 到期时间）。非法条目直接忽略。 */
+    public Map<String, Long> loadCooldowns(String type) {
+        Map<String, Long> result = new LinkedHashMap<>();
+        String safeType = "sim".equals(type) ? "sim" : "formal";
+        ConfigurationSection section = data.getConfigurationSection("cooldowns." + safeType);
+        if (section == null) {
+            return result;
+        }
+        for (String key : section.getKeys(false)) {
+            try {
+                UUID.fromString(key); // 校验，防止脏键导致 CooldownManager 启动时抛错
+                result.put(key, section.getLong(key, 0L));
+            } catch (IllegalArgumentException ignored) {
+                // 忽略非法 UUID 条目
+            }
+        }
+        return result;
+    }
+
     // ---------------- 商城周期购买统计（2.2） ----------------
 
     /**
