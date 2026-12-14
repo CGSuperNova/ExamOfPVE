@@ -7,6 +7,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.4.1] - 2026-12-15
+
+### Added
+
+- **CrazyEnchantments 兼容（`settings.compatibility`，全部可选、缺省自动补键）**：
+  新增 `V241Settings` / `V241ConfigMigrator`（reload 时备份 config.yml 后补齐，幂等）与
+  `CompatEntityListener`、`WorldCompatPolicy`。检测不到对应插件时无副作用。
+  - **召唤物清除**：考核世界中任何“未被本场追踪的普通生物”（`Mob`）在生成后下一 tick 被移除
+    （放在下一 tick 以避开本场考核怪在同 tick 内的追踪注册）；另有每秒清扫兜底、开考清场与
+    结束时全量清除，确保狼 / 铁傀儡 / 蜜蜂 / 僵尸 / 末影螨 / 蠹虫不残留、不随世界存档跨场再生。
+  - **召唤物伤害拦截**：外部生物对任何目标造成的伤害一律取消，防止其替玩家击杀考核怪、
+    推进击杀进度并借 MythicMobs 掉落链刷取怪物币（`block-foreign-damage`）。
+  - **蠹虫虫蚀防护**：开考保存并关闭世界 `mobGriefing`（结束还原），从引擎层阻止蠹虫把
+    石头 / 圆石 / 石砖 / 深板岩变成虫蚀方块；`EntityChangeBlockEvent` 额外拦截蠹虫（即使它
+    是本场考核怪）与未追踪外部生物的改方块，避免“记录后恢复”无法可靠回滚造成不可逆损坏。
+- 兼容说明文档 `ExamOfPVE-2.4.1-CrazyEnchantments兼容说明.md`：逐条列出 CrazyEnchantments
+  在考核中的破坏性行为、处理方案与残余风险（Sticky Shot 蛛网、Planter/GreenThumb 直接 setType）。
+- 新增纯逻辑单测 `V241FeatureTest`（10 项）。
+
+### Changed
+
+- `plugin.yml` 增加 `CrazyEnchantments` 软依赖（仅调整加载顺序，不产生编译期依赖）。
+- 版本号 2.4.0 → 2.4.1。
+
 ## [2.4.0] - 2026-12-13
 
 ### Added

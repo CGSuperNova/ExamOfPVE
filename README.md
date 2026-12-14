@@ -37,6 +37,7 @@
 - **按考核命令白名单**（2.0）：考核文件可配 `allowed-commands`，未配置时回退全局白名单。
 - **排行榜扩容**（2.0）：`settings.leaderboard-size` 可到 50，新增个人名次 / 总通关数等占位符，可直接给悬浮字插件当数据源。
 - **开考世界标准化**（2.4）：每次开考自动设置困难难度、清除残留生物、回满玩家生命，考核世界挖掘不掉落物品/经验（`settings.world-preparation` 可配）。
+- **CrazyEnchantments 兼容**（2.4.1）：自动清除考核世界里第三方附魔召唤的生物（狼 / 铁傀儡 / 蜜蜂 / 僵尸 / 末影螨 / 蠹虫），并阻止召唤物替玩家击杀考核怪刷币；开考自动关闭 `mobGriefing` 并拦截蠹虫虫蚀，避免地图被不可逆破坏（`settings.compatibility` 可配）。
 - **无敌模拟禁币**（2.4）：无敌模拟中击杀不获得怪物币（普通模拟仍按 1/5，正式考核不受影响）；管理员可 `--force` 补偿。
 - **怪物币查询**（2.4）：`/exam coin query <玩家>` 查他人余额，默认对所有人开放。
 - **场上怪物重置**（2.4）：`/exam reset` 将剩余怪物随机重排（保留血量/名称/状态，3×3×2 净空判定排除封闭区域），30 秒未受击时自动弹出可点击提示；无次数上限，仅 30 秒间隔冷却。
@@ -322,6 +323,13 @@ settings:
     idle-prompt-seconds: 30           # 未受击多久弹可点击提示
     cooldown-seconds: 30              # 两次 reset 间隔（0 = 不限制；无次数上限）
     clearance-radius: 1               # 取点净空半径（1 = 3×3×2）
+  # ---- 2.4.1 新增：第三方附魔插件兼容（CrazyEnchantments 等，全部可选） ----
+  compatibility:
+    enabled: true                     # 总开关（未装对应插件时无副作用）
+    remove-foreign-mobs: true         # 清除未被本场追踪的生物（含召唤物）
+    deny-mob-griefing: true           # 开考 mobGriefing=false，结束还原（阻止蠹虫虫蚀）
+    block-silverfish-infest: true     # 额外拦截蠹虫把石头变虫蚀方块
+    block-foreign-damage: true        # 阻止召唤物替玩家击杀考核怪
 ```
 
 模拟考核冷却在 `simulation.cooldown-seconds: 300`（与正式互相独立）。

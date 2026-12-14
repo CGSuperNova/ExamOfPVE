@@ -114,6 +114,8 @@ public class ExamSession {
     // ---- 2.4.0 其余会话状态 ----
     /** 开考前的世界难度；仅在配置要求结束还原时有意义。 */
     private Difficulty originalDifficulty;
+    /** 2.4.1：开考前的 mobGriefing 值，用于结束后还原（防蠹虫虫蚀等实体改方块）。 */
+    private Boolean originalMobGriefing;
     /** 最近一次受到伤害的时间（毫秒）；用于 30 秒未受击询问。 */
     private long lastDamageTakenMillis = 0;
     private boolean resetPrompted = false;
@@ -828,6 +830,14 @@ public class ExamSession {
 
     public void setOriginalDifficulty(Difficulty difficulty) {
         this.originalDifficulty = difficulty;
+    }
+
+    public Boolean getOriginalMobGriefing() {
+        return originalMobGriefing;
+    }
+
+    public void setOriginalMobGriefing(Boolean originalMobGriefing) {
+        this.originalMobGriefing = originalMobGriefing;
     }
 
     /** 受到任意未被取消的伤害时刷新（D8：包含环境伤害）。 */

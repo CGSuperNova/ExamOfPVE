@@ -63,6 +63,8 @@ public class ConfigManager {
     private float notificationSoundPitch = 1.0f;
     /** 2.4.0 新增全局设置（世界准备 / 冷却 / 查询权限 / 重置）。 */
     private V240Settings v240 = V240Settings.DEFAULTS;
+    /** 2.4.1 新增：第三方附魔插件（CrazyEnchantments 等）兼容设置。 */
+    private V241Settings v241 = V241Settings.DEFAULTS;
 
     public ConfigManager(ExamOfPVEPlugin plugin) {
         this.plugin = plugin;
@@ -93,6 +95,8 @@ public class ConfigManager {
         ChallengeConfigMigrator.migrate(config, configFile, plugin.getLogger());
         // 2.4.0：把新增的可选设置键补写进旧配置（带备份、幂等；失败也能靠默认值运行）
         V240ConfigMigrator.migrate(config, configFile, plugin.getLogger());
+        // 2.4.1：第三方附魔插件兼容键（同样带备份、幂等，失败也能靠默认值运行）
+        V241ConfigMigrator.migrate(config, configFile, plugin.getLogger());
         if (freshInstall) {
             saveExampleFiles();
         }
@@ -173,6 +177,7 @@ public class ConfigManager {
         notificationSoundPitch = (float) Math.max(0.5,
                 Math.min(2.0, config.getDouble("settings.exam-notifications.sound.pitch", 1.0)));
         v240 = V240Settings.parse(config);
+        v241 = V241Settings.parse(config);
         challenges.load(config.getConfigurationSection("challenges"));
         parseMobPools();
         parseExams();
@@ -558,6 +563,11 @@ public class ConfigManager {
     /** 2.4.0 全局设置（缺省值可直接从 V240Settings.DEFAULTS 读取）。 */
     public V240Settings getV240() {
         return v240;
+    }
+
+    /** 2.4.1 第三方插件兼容设置（缺省值可直接从 V241Settings.DEFAULTS 读取）。 */
+    public V241Settings getV241() {
+        return v241;
     }
 
     // ---------------- 消息工具 ----------------

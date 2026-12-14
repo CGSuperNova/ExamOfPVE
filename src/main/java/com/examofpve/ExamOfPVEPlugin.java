@@ -4,6 +4,7 @@ import com.examofpve.command.ExamCommand;
 import com.examofpve.config.ConfigManager;
 import com.examofpve.economy.EconomyService;
 import com.examofpve.listener.ChallengeListener;
+import com.examofpve.listener.CompatEntityListener;
 import com.examofpve.listener.PauseListener;
 import com.examofpve.listener.PlayerListener;
 import com.examofpve.listener.WorldProtectionListener;
@@ -86,6 +87,8 @@ public final class ExamOfPVEPlugin extends JavaPlugin {
         getServer().getPluginManager().registerEvents(new WorldProtectionListener(this), this);
         getServer().getPluginManager().registerEvents(new ChallengeListener(this), this);
         getServer().getPluginManager().registerEvents(new PauseListener(this), this);
+        // 2.4.1：第三方附魔插件（CrazyEnchantments 等）召唤物兼容拦截
+        getServer().getPluginManager().registerEvents(new CompatEntityListener(this), this);
 
         if (!worldManager.isAvailable()) {
             getLogger().warning("未检测到 Multiverse-Core，世界加载/卸载功能不可用。");

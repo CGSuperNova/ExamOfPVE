@@ -1,15 +1,20 @@
 package com.examofpve.listener;
 
 import com.examofpve.ExamOfPVEPlugin;
+import com.examofpve.config.V241Settings;
 import com.examofpve.manager.ExamManager;
 import com.examofpve.session.ExamSession;
+import com.examofpve.util.WorldCompatPolicy;
 import org.bukkit.Material;
 import org.bukkit.World;
 import org.bukkit.Location;
 import org.bukkit.block.Block;
 import org.bukkit.block.BlockFace;
 import org.bukkit.block.BlockState;
+import org.bukkit.entity.Entity;
+import org.bukkit.entity.Mob;
 import org.bukkit.entity.Player;
+import org.bukkit.entity.Silverfish;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
@@ -334,9 +339,23 @@ public class WorldProtectionListener implements Listener {
             return;
         }
         ExamSession session = sessionFor(world);
-        if (session != null) {
-            session.recordBlockChange(event.getBlock());
+        if (session == null) {
+            return;
         }
+        // 2.4.1 CrazyEnchantments 兼容：蠹虫虫蚀 / 外部召唤物改方块一律拦截，
+        // 这类改动（尤其虫蚀方块）无法靠“记录后恢复”可靠还原，会造成地图不可逆损坏。
+        V241Settings compat = plugin.getConfigManager().getV241();
+        Entity source = event.getEntity();
+        if (compat.compatEnabled() && WorldCompatPolicy.shouldCancelBlockChange(
+                source instanceof Silverfish,
+                source instanceof Mob,
+                manager().isTrackedMob(source.getUniqueId()),
+                compat.blockSilverfishInfest(),
+                compat.removeForeignMobs())) {
+            event.setCancelled(true);
+            return;
+        }
+        session.recordBlockChange(event.getBlock());
     }
 
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)

@@ -9,6 +9,7 @@ import com.examofpve.config.MobDefinition;
 import com.examofpve.config.MobSpawnConfig;
 import com.examofpve.config.RewardConfig;
 import com.examofpve.config.V240Settings;
+import com.examofpve.config.V241Settings;
 import com.examofpve.economy.EconomyService;
 import com.examofpve.mob.MobSpawner;
 import com.examofpve.session.ExamOutcome;
@@ -18,6 +19,7 @@ import org.bukkit.Bukkit;
 import org.bukkit.Color;
 import org.bukkit.Difficulty;
 import org.bukkit.FireworkEffect;
+import org.bukkit.GameRule;
 import org.bukkit.Location;
 import org.bukkit.Sound;
 import org.bukkit.World;
@@ -106,6 +108,24 @@ public class ExamManager {
      */
     public boolean isPlayerFinishing(UUID playerId) {
         return playerId != null && finishingPlayers.contains(playerId);
+    }
+
+    /**
+     * 2.4.1：某生物是否已被本场考核追踪（考核怪的“白名单”）。
+     */
+    public boolean isTrackedMob(UUID entityId) {
+        return entityId != null && entityOwner.containsKey(entityId);
+    }
+
+    /**
+     * 2.4.1：某世界是否属于“正在考核或考核收尾”的考核世界。
+     */
+    public boolean isActiveExamWorld(World world) {
+        if (world == null) {
+            return false;
+        }
+        String name = world.getName();
+        return sessionByWorld.containsKey(name) || finishingWorlds.contains(name);
     }
 
     /**
@@ -329,8 +349,18 @@ public class ExamManager {
             session.setOriginalDifficulty(world.getDifficulty());
             world.setDifficulty(Difficulty.HARD);
         }
+        // 2.4.1：关闭 mobGriefing，从引擎层阻止蠹虫把石头变虫蚀方块（以及其它实体拆方块）。
+        V241Settings compat = configManager.getV241();
+        if (compat.compatEnabled() && compat.denyMobGriefing()) {
+            session.setOriginalMobGriefing(world.getGameRuleValue(GameRule.MOB_GRIEFING));
+            world.setGameRule(GameRule.MOB_GRIEFING, false);
+        }
         if (settings.clearMobsOnStart()) {
             clearArenaMobs(world);
+        }
+        // 2.4.1：即便关闭了 clear-mobs-on-start，也要清掉第三方插件残留的召唤物。
+        if (compat.compatEnabled() && compat.removeForeignMobs()) {
+            purgeForeignMobs(world);
         }
     }
 
@@ -341,6 +371,36 @@ public class ExamManager {
     private void clearArenaMobs(World world) {
         for (LivingEntity entity : new ArrayList<>(world.getLivingEntities())) {
             if (!shouldClearEntity(entity, entity instanceof Player)) {
+                continue;
+            }
+            entityOwner.remove(entity.getUniqueId());
+            entity.remove();
+        }
+    }
+
+    /**
+     * 2.4.1：清除考核世界中“未被本场追踪”的普通生物（第三方插件召唤物、残留怪物）。
+     * 只处理 {@link Mob}，保留盔甲架 / 展示框等装饰实体。
+     */
+    private void purgeForeignMobs(World world) {
+        for (LivingEntity entity : new ArrayList<>(world.getLivingEntities())) {
+            if (entity instanceof Player || !(entity instanceof Mob)) {
+                continue;
+            }
+            if (entityOwner.containsKey(entity.getUniqueId())) {
+                continue; // 本场考核自己的怪
+            }
+            entityOwner.remove(entity.getUniqueId());
+            entity.remove();
+        }
+    }
+
+    /**
+     * 2.4.1：考核结束时清除世界内全部普通生物，防止召唤物随世界存档跨场残留。
+     */
+    private void removeAllMobs(World world) {
+        for (LivingEntity entity : new ArrayList<>(world.getLivingEntities())) {
+            if (entity instanceof Player || !(entity instanceof Mob)) {
                 continue;
             }
             entityOwner.remove(entity.getUniqueId());
@@ -743,6 +803,28 @@ public class ExamManager {
                 respawnMissingEntity(session, uuid);
             }
         }
+        // 2.4.1：每秒顺带清扫一次外部召唤物（生成拦截的兜底，防漏网）。
+        sweepForeignMobs();
+    }
+
+    /**
+     * 2.4.1：清扫各考核世界中“未被追踪”的普通生物（第三方插件召唤物）。
+     * 只清 {@link Mob}，保留装饰实体；已被追踪的考核怪不受影响。
+     */
+    private void sweepForeignMobs() {
+        V241Settings compat = configManager.getV241();
+        if (!compat.compatEnabled() || !compat.removeForeignMobs()) {
+            return;
+        }
+        for (ExamSession session : new ArrayList<>(sessions.values())) {
+            if (session.isFinished() && !isWorldFinishing(session.getWorldName())) {
+                continue;
+            }
+            World world = Bukkit.getWorld(session.getWorldName());
+            if (world != null) {
+                purgeForeignMobs(world);
+            }
+        }
     }
 
     /**
@@ -843,6 +925,16 @@ public class ExamManager {
             }
         }
 
+        // 2.4.1：还原 mobGriefing，避免该设置随世界存档被长期改写。
+        V241Settings endCompat = configManager.getV241();
+        if (endCompat.compatEnabled() && endCompat.denyMobGriefing()
+                && session.getOriginalMobGriefing() != null) {
+            World griefWorld = Bukkit.getWorld(session.getWorldName());
+            if (griefWorld != null) {
+                griefWorld.setGameRule(GameRule.MOB_GRIEFING, session.getOriginalMobGriefing());
+            }
+        }
+
         // 玩家中途退出时，部分效果可能因离线无法立即写回：先留存快照，待下次进入时补做。
         // 死亡重生时也留一份，防止在重生事件期间写回装备/属性不生效。
         Player sessionPlayer = session.getPlayer();
@@ -872,6 +964,8 @@ public class ExamManager {
         World arenaWorld = Bukkit.getWorld(session.getWorldName());
         if (arenaWorld != null) {
             clearArenaEntities(arenaWorld);
+            // 2.4.1：清除残留召唤物，避免随世界卸载写入存档造成跨场残留。
+            removeAllMobs(arenaWorld);
         }
 
         // 恢复挑战效果与游戏模式

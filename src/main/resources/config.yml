@@ -114,6 +114,17 @@ settings:
     cooldown-seconds: 30            # 两次 reset 之间的最小间隔（D7：无次数上限，仅冷却；0 = 不限制）
     clearance-radius: 1             # 取点的水平净空半径（1 = 检查 3×3×2；0~2）
 
+  # ---- 2.4.1 新增：第三方附魔插件兼容（CrazyEnchantments 等，全部可选）----
+  # CrazyEnchantments 的“召唤物”（狼 / 铁傀儡 / 蜜蜂 / 僵尸 / 末影螨 / 蠹虫）无法被常规清场识别，
+  # 会残留在考核世界、并能替玩家击杀考核怪（连带刷怪物币）；蠹虫空闲时还会钻进石头类方块
+  # 变成虫蚀方块（受 mobGriefing 控制），造成地图不可逆损坏。本节统一处理。
+  compatibility:
+    enabled: true                  # 总开关（检测不到对应插件时无副作用）
+    remove-foreign-mobs: true      # 考核世界内清除“未被本场追踪”的生物（含召唤物）
+    deny-mob-griefing: true        # 开考自动 mobGriefing=false，结束还原（引擎层阻止虫蚀/拆方块）
+    block-silverfish-infest: true  # 额外拦截蠹虫把石头类方块转化为虫蚀方块
+    block-foreign-damage: true     # 阻止召唤物替玩家击杀考核怪（防自动清场 / 刷怪物币）
+
 # ----------------------------------------------------------------
 #  挑战类型与奖励倍率（全局）
 #  玩家可在考核前通过 /exam challenge <id> on|off 开启，多个挑战的
